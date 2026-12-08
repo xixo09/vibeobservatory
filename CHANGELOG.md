@@ -1,0 +1,13 @@
+# Changelog
+
+## [0.1.0]
+
+### Added
+
+- Local collection of Claude Code, Codex and Gemini / Antigravity transcripts, including archived Codex rollouts and T3 Code thread and subagent metadata.
+- A dashboard for live agent status, resource and subagent topology, session history, token and context metrics, and compaction notices and forecasts.
+- Quota from local provider caches and Codex logs, API list-price cost estimates from T3's pricing cache, and optional ECB exchange-rate updates.
+- Agent discovery and settings for profiles, folder scopes and vaults, with an English and Spanish interface.
+- A bundled web UI, a REST API and a live WebSocket feed, with token authentication for remote access.
+
+See the [README](README.md) for installation and documentation.

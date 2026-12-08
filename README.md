@@ -1,0 +1,221 @@
+<h1 align="center"><img src="docs/assets/banner.svg" alt="vibeObservatory: see what your coding agents are doing" width="100%"></h1>
+
+Local-first, read-only observability for T3 Code and the AI coding agents it drives: Claude Code, Codex and Gemini / Antigravity. It shows what every agent is doing right now, which files, tools, MCP servers and web sources it touched, how subagents fan out, and how much context and tokens each thread uses.
+
+> **Unofficial project.** vibeObservatory is not affiliated with, endorsed by or maintained by T3 Tools, Inc., Anthropic, OpenAI or Google. T3 Code and the other product names belong to their owners and are used only to say what it works with. It only reads files those tools already write on your machine.
+
+<p align="center">
+  <img src="docs/assets/screenshot-fleet.png" alt="Fleet page: working-now KPIs, a 'Quota left' card with one bar for the 5-hour window and one for the week shared by every account, a 'Need attention' bar and the open threads grouped by project, outlined in red when they need you and in green while they work; the header 'Live' button sums up the current work" width="100%">
+</p>
+<p align="center">
+  <img src="docs/assets/screenshot-map-focus.png" alt="Map in focus mode: one thread on the left, its parallel subagents stacked in the middle and the internet, instructions, MCP, commands and folders they used on the right" width="49%">
+  <img src="docs/assets/screenshot-metrics.png" alt="Metrics page: output, input, cache hit rate and sessions, quota by account with every window, reset credits and read time, 7, 30 and 90 day or all-time periods, and the trend per provider" width="49%">
+</p>
+
+<sub>Screenshots use invented projects and threads (`scripts/demo_data.py`), not real data.</sub>
+
+## Privacy and safety
+
+- **Read-only monitoring.** The collector reads existing transcripts and SQLite databases, using read-only connections or local snapshots. Encrypted T3 files are outside the collector's inputs.
+- **Local quota and cost estimates.** Quota comes from T3 provider caches or Codex logs. Cost estimates use pricing already cached by T3.
+- **Zero token overhead.** The app makes no model calls and adds no hooks or MCP server. It makes no outbound internet requests by default. Settings can enable a daily public exchange-rate download from the European Central Bank.
+- **Private local data.** The audit stores metadata such as paths, tool names, commands, URLs, search queries, thread titles, timings and token counts. Pattern-based redaction covers recognized secrets. Treat the entire data directory, including SQLite snapshots and logs, as private.
+- **Local by default.** The server binds to `127.0.0.1`, checks the `Host` header (DNS-rebinding protection) and the `Origin` of WebSockets and write requests. Set an access token for remote use.
+- **Local storage.** The collector keeps its database and snapshots in the configured data directory.
+
+## Quick start
+
+Requires Python 3.11+ (3.14 recommended). Archived Codex sessions (`.jsonl.zst`) use the standard library on 3.14 and the `zstandard` package below that (installed automatically).
+
+Download the wheel from the [releases page](https://github.com/xixo09/vibeobservatory/releases) (it includes the web UI) and run it:
+
+```bash
+uvx --from ./vibeobservatory-0.1.0-py3-none-any.whl vibeobservatory serve     # run without installing
+# or
+pipx install ./vibeobservatory-0.1.0-py3-none-any.whl
+vibeobservatory serve
+```
+
+The package is not on PyPI: do not install `vibeobservatory` by name. On Windows, follow [Windows setup](#windows-setup). To run from source, see [Development](#development).
+
+Open <http://127.0.0.1:8765>. On first start, setup lists discovered agent homes and lets you configure vault folders and the visibility of the password-manager audit. You can change these options later under **Settings**, along with folder scopes and the interface language (English or Spanish).
+
+**Alerts**, in the header, tells you when an agent finishes, fails or waits for you, with a system notification, a sound of your choice or both. It works while the page is open and is set per browser.
+
+Other commands:
+
+| Command | What it does |
+|---|---|
+| `vibeobservatory serve [--host H] [--port P]` | Collector + web UI (default `127.0.0.1:8765`). |
+| `vibeobservatory import` | Import the whole history once and exit. |
+| `vibeobservatory agents` | Print the discovered agent homes and T3 backends. |
+| `vibeobservatory --data-dir DIR …` | Use another data directory. |
+
+## Configuration
+
+Deployment options come from environment variables, including an optional `.env` file in the data directory. User preferences live in `<data dir>/config.json` (see [`config.example.json`](config.example.json)) and common options can be changed in the UI.
+
+| Variable | Purpose |
+|---|---|
+| `OBSERVATORY_HOST`, `OBSERVATORY_PORT` | Bind address and port (`127.0.0.1`, `8765`). |
+| `OBSERVATORY_DATA_DIR` | Data directory (database, `config.json`, snapshots). |
+| `OBSERVATORY_T3_DIR` | T3 data folder (default `~/.t3/userdata`, or the detected WSL backend). |
+| `OBSERVATORY_PATH_MAP` | `from=to` pairs (`;` separated) to open agent paths from another namespace (for example WSL). Applied to disk access only, never to displayed paths. |
+| `OBSERVATORY_ALLOWED_HOSTS` | Extra host names allowed in `Host` (comma separated, `*.example.com` allowed). |
+| `OBSERVATORY_ALLOWED_ORIGINS` | Extra exact browser origins for writes and WebSockets (comma separated). |
+| `OBSERVATORY_ACCESS_TOKEN` | Access token for remote use (see below). |
+| `OBSERVATORY_LOG_LEVEL`, `OBSERVATORY_LOG_FILE` | Log level; `OBSERVATORY_LOG_FILE=0` disables the rotating `server.log`. |
+| `OBSERVATORY_FRONTEND_DIR` | Serve a custom web UI build. |
+
+## Remote access
+
+Every proxy, tunnel and exposed deployment requires a long random access token, even when the app binds to loopback. A proxy can rewrite Host and omit forwarding headers, so the app cannot always detect exposure. Add the public name to the allowed hosts:
+
+```bash
+export OBSERVATORY_ACCESS_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+export OBSERVATORY_ALLOWED_HOSTS=observatory.example.ts.net
+vibeobservatory serve --host 0.0.0.0
+```
+
+- Browsers sign in at `/auth` using the form; never put tokens in URLs (logs and browser history retain them). The server sets an `HttpOnly; SameSite=Strict` session cookie (`Secure` over HTTPS). `/auth?logout=1` signs out.
+- Scripts can call the REST API with `Authorization: Bearer <token>`.
+- The live WebSocket requires the session cookie (or the Bearer header).
+- `/healthz` stays open and returns no sensitive data.
+- Non-loopback startup without a token is refused unless `--allow-unauthenticated` or `OBSERVATORY_ALLOW_UNAUTHENTICATED=1` is set. Requests with `Forwarded`, `X-Forwarded-For` or `X-Real-IP` are rejected and logged when no token is configured.
+
+Browser writes and WebSockets require an Origin matching Host **and port**. If a TLS proxy rewrites Host, set `OBSERVATORY_ALLOWED_ORIGINS=https://observatory.example.com` (comma-separated exact origins), keep its upstream Host allowed, and configure the token. Preserve the public Host where possible. For Vite development, explicitly allow `http://localhost:5173` (or its actual origin); other localhost ports are not trusted automatically.
+
+The UI uses relative URLs, so it works under a sub-path: a proxy that maps `https://host/observatory/` to `http://127.0.0.1:8765/` (stripping the prefix) needs no extra setting. Keep the trailing slash in the public URL.
+
+## Windows setup
+
+Tested on Windows 11 with Windows PowerShell 5.1. Run these commands in a normal (non-administrator) PowerShell window.
+
+**1. Install uv.** [uv](https://docs.astral.sh/uv/) installs the app in its own environment and downloads a suitable Python if none is installed:
+
+```powershell
+winget install --id astral-sh.uv --source winget
+```
+
+Close and reopen PowerShell so `uv` is on the `PATH`.
+
+**2. Install the wheel.** Download `vibeobservatory-0.1.0-py3-none-any.whl` from the [releases page](https://github.com/xixo09/vibeobservatory/releases), then:
+
+```powershell
+uv tool install "$env:USERPROFILE\Downloads\vibeobservatory-0.1.0-py3-none-any.whl"
+uv tool update-shell
+```
+
+`uv tool update-shell` adds the tool folder (`%USERPROFILE%\.local\bin`) to your user `PATH`. Reopen PowerShell after it. If you prefer pipx, `pipx install <wheel>` works the same way.
+
+**3. Check what it finds and start it.**
+
+```powershell
+vibeobservatory agents     # discovered agent homes and the T3 backend
+vibeobservatory serve      # keep this window open; Ctrl+C stops it
+```
+
+Open <http://127.0.0.1:8765> and complete the first-run setup.
+
+**Where things live**
+
+| What | Default location |
+|---|---|
+| Observatory data (database, `config.json`, `.env`, `server.log`) | `%LOCALAPPDATA%\vibeobservatory` (change with `--data-dir` or `OBSERVATORY_DATA_DIR`) |
+| T3 Code | `%USERPROFILE%\.t3\userdata` (or the WSL backend T3 reports) |
+| Claude Code | `%USERPROFILE%\.claude`, plus `CLAUDE_CONFIG_DIR` if set |
+| Codex (CLI and desktop app) | `CODEX_HOME` (process or user environment variable), else `%USERPROFILE%\.codex` |
+| Antigravity | `%USERPROFILE%\.gemini\antigravity` and `%USERPROFILE%\.gemini\antigravity-cli` |
+
+Homes configured as provider instances in T3 Code are discovered automatically. If you keep several Claude Code or Codex homes elsewhere (for example one per account), add them to `profiles` in `%LOCALAPPDATA%\vibeobservatory\config.json`, then rename or hide them under **Settings**:
+
+```json
+{
+  "schema_version": 1,
+  "profiles": [
+    { "id": "claude-work", "driver": "claude", "home": "D:\\agents\\claude-work", "label": "Claude work" },
+    { "id": "codex-main", "driver": "codex", "home": "D:\\agents\\codex", "label": "Codex" }
+  ]
+}
+```
+
+Keep each `id` unchanged once history has been imported; it is stored with every session. The first `serve` (or `vibeobservatory import`) reads the whole existing history, which can take a few minutes with large histories.
+
+**Run it in the background.** `pythonw.exe` from the tool's environment runs the server without any window. Warnings and errors still go to `server.log`:
+
+```powershell
+# start
+$pyw = Join-Path (uv tool dir) 'vibeobservatory\Scripts\pythonw.exe'
+Start-Process -FilePath $pyw -ArgumentList '-m', 'vibeobservatory', 'serve'
+# stop
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'vibeobservatory(\.exe)?"? .*serve' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+```
+
+To start it when you sign in, register a scheduled task for your user (no administrator rights needed). Remove it with `Unregister-ScheduledTask vibeObservatory`:
+
+```powershell
+$pyw     = Join-Path (uv tool dir) 'vibeobservatory\Scripts\pythonw.exe'
+$action  = New-ScheduledTaskAction -Execute $pyw -Argument '-m vibeobservatory serve'
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$opts    = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName vibeObservatory -Action $action -Trigger $trigger -Settings $opts
+```
+
+With pipx, use `pythonw.exe` under `pipx environment --value PIPX_LOCAL_VENVS` instead (`…\vibeobservatory\Scripts\pythonw.exe`).
+
+**Update or uninstall.** Install a newer wheel with `uv tool install --force <wheel>`. `uv tool uninstall vibeobservatory` removes the app but keeps `%LOCALAPPDATA%\vibeobservatory`; delete that folder too to remove all collected data.
+
+**Troubleshooting**
+
+- *Port in use*: `vibeobservatory serve --port 8766`.
+- *An agent is missing*: run `vibeobservatory agents`; if its home is not listed, add it to `profiles` as above. Settings changes are picked up within about ten seconds.
+- *Logs*: `%LOCALAPPDATA%\vibeobservatory\server.log`.
+
+### T3 Code on WSL
+
+T3 Desktop can run its server inside a WSL distribution. Observatory reads one T3 database at a time and reports the selected backend in `vibeobservatory agents` and `/api/status`. See [Windows and WSL](docs/configuration.md#windows-and-wsl) for backend detection and a path mapping example.
+
+SQLite sources on read-only or cross-OS mounts are read through validated snapshots automatically. WSL cross-OS paths and read-only mounts require copying the database and WAL to local storage when sources change; allow temporary disk space and additional I/O proportional to their size.
+
+## Status
+
+`0.1.0` is the first public release. The database schema, `config.json` format and API may change before `1.0`. Used daily on Windows 11 and checked on Ubuntu under WSL 2; macOS has not been tested yet. Action coverage varies with the transcript format; older Codex sessions may show token counts with few recorded actions.
+
+## Documentation
+
+- [Architecture](docs/architecture.md) covers ingestion, SQLite access, the API, frontend and wheel.
+- [Configuration](docs/configuration.md) covers settings and deployment on Windows, WSL and behind an HTTPS proxy.
+- [Privacy and security](docs/privacy-and-security.md) covers collected data, redaction, authentication and outbound traffic.
+- [Audit schema and API](docs/audit-schema.md) lists stored fields, queries and endpoints.
+- [Changelog](CHANGELOG.md) records public releases.
+
+## Development
+
+Building the frontend requires Node.js **^20.19.0 or >=22.12.0**, matching Vite's engine requirement.
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"    # Windows: .venv\Scripts\pip
+cd frontend && npm ci && npm run build && cd ..
+.venv/bin/python -m vibeobservatory serve                       # uses ./data when that folder exists
+.venv/bin/pytest && .venv/bin/ruff check .
+cd frontend && npx oxlint && npx tsc -b
+```
+
+Building the wheel with the UI inside:
+
+```bash
+cd frontend && npm ci && npm run build && cd ..
+python scripts/bundle_frontend.py      # copies frontend/dist into vibeobservatory/web
+python -m build                        # or: uv build
+```
+
+Screenshots and UI checks: `python scripts/demo_data.py <empty-dir>` writes a fictional dataset (its own data directory and fake T3 database, discovery off); its docstring shows how to serve it on a separate port.
+
+## Author
+
+[xixo09](https://github.com/xixo09) · [@xixo_u](https://x.com/xixo_u) on X · [github.com/xixo09/vibeobservatory](https://github.com/xixo09/vibeobservatory).
+
+## License
+
+[MIT](LICENSE). The wordmark uses outlines of Gabarito (SIL Open Font License 1.1).

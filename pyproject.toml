@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vibeobservatory"
+dynamic = ["version"]
+description = "Local-first, read-only observability for T3 Code and local AI coding agents (unofficial)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "xixo09" }]
+requires-python = ">=3.11"
+keywords = ["t3", "claude-code", "codex", "gemini", "observability", "agents", "dashboard"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Debuggers",
+    "Topic :: System :: Monitoring",
+]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    # Archived Codex rollouts (.jsonl.zst): Python 3.14+ uses the stdlib `compression.zstd`.
+    "zstandard>=0.22; python_version < '3.14'",
+]
+
+[project.optional-dependencies]
+zstd = []  # kept for compatibility: zstandard is now a default dependency below Python 3.14
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6", "build>=1"]
+
+[project.urls]
+Homepage = "https://github.com/xixo09/vibeobservatory"
+Repository = "https://github.com/xixo09/vibeobservatory"
+Issues = "https://github.com/xixo09/vibeobservatory/issues"
+Changelog = "https://github.com/xixo09/vibeobservatory/blob/main/CHANGELOG.md"
+X = "https://x.com/xixo_u"
+
+[project.scripts]
+vibeobservatory = "vibeobservatory.__main__:main"
+
+[tool.setuptools.dynamic]
+# Keep release versions in the package so the wheel and API report the same value.
+version = { attr = "vibeobservatory.__version__" }
+
+[tool.setuptools.packages.find]
+# Only the package is shipped; tests, scripts and frontend sources stay out of the wheel.
+include = ["vibeobservatory", "vibeobservatory.*"]
+
+[tool.setuptools.package-data]
+# Compiled web UI, copied from frontend/dist by scripts/bundle_frontend.py before building the wheel.
+vibeobservatory = ["web/*", "web/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+# Explicit rule set so local runs and CI agree whatever the installed ruff version defaults to.
+select = ["E4", "E7", "E9", "F", "I"]

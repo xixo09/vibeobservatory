@@ -1,0 +1,44 @@
+# Local runtime data, databases, secrets & overrides
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+salt.bin
+.env
+.env.*
+!.env.example
+
+# Local agent instructions
+AGENTS.md
+CLAUDE.md
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+
+# Logs & OS / Editor
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.sw?
+
+# Web UI bundled into the wheel (scripts/bundle_frontend.py)
+vibeobservatory/web/

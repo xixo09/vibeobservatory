@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+
+  "_comment": "Copy to <data dir>/config.json. Every key is optional; agent homes are auto-discovered (T3 settings.json, ~/.claude, CODEX_HOME, ~/.codex, ~/.gemini/antigravity). Paths are written as the agents see them (agent space).",
+
+  "discovery": { "t3": true, "standalone": true, "env": true },
+
+  "profiles": [
+    {
+      "id": "claude-work",
+      "driver": "claude",
+      "home": "C:\\Users\\you\\.claude-work",
+      "label": "Claude Work",
+      "scope": "work",
+      "color": "#60a5fa",
+      "enabled": true
+    }
+  ],
+
+  "codex_extra_homes": ["~/.codex"],
+
+  "vault_roots": ["C:\\Users\\you\\Notes"],
+  "vault_tools": [],
+
+  "scopes": [
+    { "root": "C:\\work\\Clients", "kind": "client", "label_mode": "label", "name": "Clients" },
+    { "root": "C:\\work\\Private", "kind": "private" }
+  ],
+
+  "project_roots": ["C:\\work"],
+  "config_roots": [],
+  "state_files": ["STATE.md"],
+
+  "secrets_visible": true,
+  "client_mode": "clear",
+  "exclude_markers": [],
+
+  "sqlite_read_mode": "auto",
+  "live_minutes": 15
+}

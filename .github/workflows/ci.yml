@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }} · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install ".[dev]"
+      - name: Ruff
+        run: python -m ruff check .
+      - name: Pytest
+        run: python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Oxlint
+        run: npx oxlint
+      - name: Type check
+        run: npx tsc -b
+      - name: Route tests
+        run: node --test tests/route.test.mjs
+      - name: Vite build
+        run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: frontend/dist
+
+  wheel:
+    needs: [python, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: frontend/dist
+      - name: Bundle web UI and build the wheel
+        run: |
+          python scripts/bundle_frontend.py
+          python -m pip install build
+          python -m build
+      - name: Smoke test in a clean virtualenv
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install dist/*.whl
+          cd /tmp
+          OBSERVATORY_DATA_DIR=/tmp/smoke-data /tmp/smoke/bin/vibeobservatory serve --port 8799 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8799/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8799/ | grep -q '<div id="root">'
+          kill %1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
