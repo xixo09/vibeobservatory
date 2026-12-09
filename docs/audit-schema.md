@@ -1,6 +1,6 @@
 # vibeobservatory · Database and API reference
 
-Database and API reference for `0.1.0`. See [Architecture](architecture.md) for collection and [Privacy and security](privacy-and-security.md) for data handling.
+Database and API reference for `0.1.x`. See [Architecture](architecture.md) for collection and [Privacy and security](privacy-and-security.md) for data handling.
 
 - **Database:** `<data dir>/observatory.sqlite`, in WAL mode. Open it read-only when auditing: `file:...?mode=ro`.
 - **Writer:** only the collector (`vibeobservatory serve` or `vibeobservatory import`).

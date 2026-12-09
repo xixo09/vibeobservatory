@@ -1,15 +1,15 @@
-<h1 align="center"><img src="docs/assets/banner.svg" alt="vibeObservatory: see what your coding agents are doing" width="100%"></h1>
+<h1 align="center"><img src="https://raw.githubusercontent.com/xixo09/vibeobservatory/main/docs/assets/banner.svg" alt="vibeObservatory: see what your coding agents are doing" width="100%"></h1>
 
 Local-first, read-only observability for T3 Code and the AI coding agents it drives: Claude Code, Codex and Gemini / Antigravity. It shows what every agent is doing right now, which files, tools, MCP servers and web sources it touched, how subagents fan out, and how much context and tokens each thread uses.
 
 > **Unofficial project.** vibeObservatory is not affiliated with, endorsed by or maintained by T3 Tools, Inc., Anthropic, OpenAI or Google. T3 Code and the other product names belong to their owners and are used only to say what it works with. It only reads files those tools already write on your machine.
 
 <p align="center">
-  <img src="docs/assets/screenshot-fleet.png" alt="Fleet page: working-now KPIs, a 'Quota left' card with one bar for the 5-hour window and one for the week shared by every account, a 'Need attention' bar and the open threads grouped by project, outlined in red when they need you and in green while they work; the header 'Live' button sums up the current work" width="100%">
+  <img src="https://raw.githubusercontent.com/xixo09/vibeobservatory/main/docs/assets/screenshot-fleet.png" alt="Fleet page: working-now KPIs, a 'Quota left' card with one bar for the 5-hour window and one for the week shared by every account, a 'Need attention' bar and the open threads grouped by project, outlined in red when they need you and in green while they work; the header 'Live' button sums up the current work" width="100%">
 </p>
 <p align="center">
-  <img src="docs/assets/screenshot-map-focus.png" alt="Map in focus mode: one thread on the left, its parallel subagents stacked in the middle and the internet, instructions, MCP, commands and folders they used on the right" width="49%">
-  <img src="docs/assets/screenshot-metrics.png" alt="Metrics page: output, input, cache hit rate and sessions, quota by account with every window, reset credits and read time, 7, 30 and 90 day or all-time periods, and the trend per provider" width="49%">
+  <img src="https://raw.githubusercontent.com/xixo09/vibeobservatory/main/docs/assets/screenshot-map-focus.png" alt="Map in focus mode: one thread on the left, its parallel subagents stacked in the middle and the internet, instructions, MCP, commands and folders they used on the right" width="49%">
+  <img src="https://raw.githubusercontent.com/xixo09/vibeobservatory/main/docs/assets/screenshot-metrics.png" alt="Metrics page: output, input, cache hit rate and sessions, quota by account with every window, reset credits and read time, 7, 30 and 90 day or all-time periods, and the trend per provider" width="49%">
 </p>
 
 <sub>Screenshots use invented projects and threads (`scripts/demo_data.py`), not real data.</sub>
@@ -27,16 +27,16 @@ Local-first, read-only observability for T3 Code and the AI coding agents it dri
 
 Requires Python 3.11+ (3.14 recommended). Archived Codex sessions (`.jsonl.zst`) use the standard library on 3.14 and the `zstandard` package below that (installed automatically).
 
-Download the wheel from the [releases page](https://github.com/xixo09/vibeobservatory/releases) (it includes the web UI) and run it:
+Install it from [PyPI](https://pypi.org/project/vibeobservatory/) (the package includes the web UI) and run it:
 
 ```bash
-uvx --from ./vibeobservatory-0.1.0-py3-none-any.whl vibeobservatory serve     # run without installing
+uvx vibeobservatory serve            # run without installing
 # or
-pipx install ./vibeobservatory-0.1.0-py3-none-any.whl
+uv tool install vibeobservatory      # or: pipx install vibeobservatory
 vibeobservatory serve
 ```
 
-The package is not on PyPI: do not install `vibeobservatory` by name. On Windows, follow [Windows setup](#windows-setup). To run from source, see [Development](#development).
+Each [release](https://github.com/xixo09/vibeobservatory/releases) also attaches the same wheel, which installs the same way from its file path. On Windows, follow [Windows setup](#windows-setup). To run from source, see [Development](#development).
 
 Open <http://127.0.0.1:8765>. On first start, setup lists discovered agent homes and lets you configure vault folders and the visibility of the password-manager audit. You can change these options later under **Settings**, along with folder scopes and the interface language (English or Spanish).
 
@@ -53,7 +53,7 @@ Other commands:
 
 ## Configuration
 
-Deployment options come from environment variables, including an optional `.env` file in the data directory. User preferences live in `<data dir>/config.json` (see [`config.example.json`](config.example.json)) and common options can be changed in the UI.
+Deployment options come from environment variables, including an optional `.env` file in the data directory. User preferences live in `<data dir>/config.json` (see [`config.example.json`](https://github.com/xixo09/vibeobservatory/blob/main/config.example.json)) and common options can be changed in the UI.
 
 | Variable | Purpose |
 |---|---|
@@ -99,14 +99,14 @@ winget install --id astral-sh.uv --source winget
 
 Close and reopen PowerShell so `uv` is on the `PATH`.
 
-**2. Install the wheel.** Download `vibeobservatory-0.1.0-py3-none-any.whl` from the [releases page](https://github.com/xixo09/vibeobservatory/releases), then:
+**2. Install vibeObservatory.**
 
 ```powershell
-uv tool install "$env:USERPROFILE\Downloads\vibeobservatory-0.1.0-py3-none-any.whl"
+uv tool install vibeobservatory
 uv tool update-shell
 ```
 
-`uv tool update-shell` adds the tool folder (`%USERPROFILE%\.local\bin`) to your user `PATH`. Reopen PowerShell after it. If you prefer pipx, `pipx install <wheel>` works the same way.
+`uv tool update-shell` adds the tool folder (`%USERPROFILE%\.local\bin`) to your user `PATH`. Reopen PowerShell after it. If you prefer pipx, `pipx install vibeobservatory` works the same way. To install a downloaded wheel instead, pass its path: `uv tool install "$env:USERPROFILE\Downloads\vibeobservatory-<version>-py3-none-any.whl"`.
 
 **3. Check what it finds and start it.**
 
@@ -164,7 +164,7 @@ Register-ScheduledTask -TaskName vibeObservatory -Action $action -Trigger $trigg
 
 With pipx, use `pythonw.exe` under `pipx environment --value PIPX_LOCAL_VENVS` instead (`…\vibeobservatory\Scripts\pythonw.exe`).
 
-**Update or uninstall.** Install a newer wheel with `uv tool install --force <wheel>`. `uv tool uninstall vibeobservatory` removes the app but keeps `%LOCALAPPDATA%\vibeobservatory`; delete that folder too to remove all collected data.
+**Update or uninstall.** Update with `uv tool upgrade vibeobservatory` (or `uv tool install --force <wheel>` for a downloaded file). `uv tool uninstall vibeobservatory` removes the app but keeps `%LOCALAPPDATA%\vibeobservatory`; delete that folder too to remove all collected data.
 
 **Troubleshooting**
 
@@ -174,21 +174,21 @@ With pipx, use `pythonw.exe` under `pipx environment --value PIPX_LOCAL_VENVS` i
 
 ### T3 Code on WSL
 
-T3 Desktop can run its server inside a WSL distribution. Observatory reads one T3 database at a time and reports the selected backend in `vibeobservatory agents` and `/api/status`. See [Windows and WSL](docs/configuration.md#windows-and-wsl) for backend detection and a path mapping example.
+T3 Desktop can run its server inside a WSL distribution. Observatory reads one T3 database at a time and reports the selected backend in `vibeobservatory agents` and `/api/status`. See [Windows and WSL](https://github.com/xixo09/vibeobservatory/blob/main/docs/configuration.md#windows-and-wsl) for backend detection and a path mapping example.
 
 SQLite sources on read-only or cross-OS mounts are read through validated snapshots automatically. WSL cross-OS paths and read-only mounts require copying the database and WAL to local storage when sources change; allow temporary disk space and additional I/O proportional to their size.
 
 ## Status
 
-`0.1.0` is the first public release. The database schema, `config.json` format and API may change before `1.0`. Used daily on Windows 11 and checked on Ubuntu under WSL 2; macOS has not been tested yet. Action coverage varies with the transcript format; older Codex sessions may show token counts with few recorded actions.
+`0.1.x` is the first public release series. The database schema, `config.json` format and API may change before `1.0`. Used daily on Windows 11 and checked on Ubuntu under WSL 2; macOS has not been tested yet. Action coverage varies with the transcript format; older Codex sessions may show token counts with few recorded actions.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) covers ingestion, SQLite access, the API, frontend and wheel.
-- [Configuration](docs/configuration.md) covers settings and deployment on Windows, WSL and behind an HTTPS proxy.
-- [Privacy and security](docs/privacy-and-security.md) covers collected data, redaction, authentication and outbound traffic.
-- [Audit schema and API](docs/audit-schema.md) lists stored fields, queries and endpoints.
-- [Changelog](CHANGELOG.md) records public releases.
+- [Architecture](https://github.com/xixo09/vibeobservatory/blob/main/docs/architecture.md) covers ingestion, SQLite access, the API, frontend and wheel.
+- [Configuration](https://github.com/xixo09/vibeobservatory/blob/main/docs/configuration.md) covers settings and deployment on Windows, WSL and behind an HTTPS proxy.
+- [Privacy and security](https://github.com/xixo09/vibeobservatory/blob/main/docs/privacy-and-security.md) covers collected data, redaction, authentication and outbound traffic.
+- [Audit schema and API](https://github.com/xixo09/vibeobservatory/blob/main/docs/audit-schema.md) lists stored fields, queries and endpoints.
+- [Changelog](https://github.com/xixo09/vibeobservatory/blob/main/CHANGELOG.md) records public releases.
 
 ## Development
 
@@ -218,4 +218,4 @@ Screenshots and UI checks: `python scripts/demo_data.py <empty-dir>` writes a fi
 
 ## License
 
-[MIT](LICENSE). The wordmark uses outlines of Gabarito (SIL Open Font License 1.1).
+[MIT](https://github.com/xixo09/vibeobservatory/blob/main/LICENSE). The wordmark uses outlines of Gabarito (SIL Open Font License 1.1).

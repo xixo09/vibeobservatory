@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1]
+
+### Added
+
+- Published on PyPI: install with `uv tool install vibeobservatory` or `pipx install vibeobservatory`. Releases are built and uploaded by GitHub Actions through PyPI Trusted Publishing.
+
+### Changed
+
+- README links and images use absolute URLs so they render on PyPI.
+
 ## [0.1.0]
 
 ### Added
