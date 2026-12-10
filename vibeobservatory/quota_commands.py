@@ -24,6 +24,7 @@ from .sqlite_reader import sqlite_uri
 TIMEOUT_SECONDS = 30
 ACTIVE_SECONDS = 24 * 60 * 60
 MAX_WORKERS = 3
+HOOKLESS_SETTINGS = '{"disableAllHooks":true}'  # Claude /usage: do not run the user's hooks
 
 
 class UnsafeUsage(ValueError):
@@ -211,7 +212,10 @@ def run_command(account: Account, cfg, now: datetime) -> Reading:
             "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"}
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     if account.driver == "claude":
-        args = [executable, "-p", "/usage", "--no-session-persistence", "--output-format", "json"]
+        # /usage is a local command, but Claude still starts a session and runs the home's SessionStart hooks.
+        # Settings passed here apply to this invocation only and are never saved.
+        args = [executable, "-p", "/usage", "--no-session-persistence", "--output-format", "json",
+                "--settings", HOOKLESS_SETTINGS]
         env["CLAUDE_CONFIG_DIR"] = str(home)
     elif account.driver == "gemini":
         # agy has no documented home selector. Only query the native CLI's default account.

@@ -137,6 +137,7 @@ def test_command_has_no_shell_secrets_or_stdin(tmp_path, account, monkeypatch):
         r = REAL_RUN(account, cfg, NOW)
     args, kwargs = mock.call_args
     assert "--no-session-persistence" in args[0] and args[0][1:3] == ["-p", "/usage"]
+    assert args[0][-2:] == ["--settings", '{"disableAllHooks":true}']
     assert kwargs["shell"] is False and kwargs["timeout"] == 30
     assert kwargs["stdin"] == subprocess.DEVNULL
     assert "ANTHROPIC_API_KEY" not in kwargs["env"] and "CODEX_HOME" not in kwargs["env"]
