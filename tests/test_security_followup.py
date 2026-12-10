@@ -11,7 +11,7 @@ import pytest
 
 from tests.asgi_util import http, websocket
 from tests.test_api_phase1 import build_db
-from vibeobservatory import quota, security, server, settings, tail
+from vibeobservatory import paths, quota, security, server, settings, sqlite_reader, tail
 from vibeobservatory.config import CONFIG, load_config
 from vibeobservatory.db import init_db
 
@@ -25,6 +25,30 @@ def test_windows_long_paths_and_unc():
                                    (r'\\server\share\file', r'\\?\UNC\server\share\file')]:
             assert tail.long_path(original) == expected
             assert tail.long_path(expected) == expected
+
+
+@pytest.mark.parametrize('original', [r'C:\work\file.jsonl', r'\\server\share\file.jsonl',
+                                      r'\\wsl.localhost\Demo\home\demo\.claude\projects\p\s.jsonl', r'\\wsl$\Demo\x'])
+def test_long_path_round_trip_keeps_unc_and_wsl_absolute(original):
+    with patch.object(tail, 'os') as win:
+        win.name = 'nt'
+        win.path.abspath.side_effect = lambda p: p
+        long = tail.long_path(original)
+    # A bare cut of four characters turned \\?\UNC\wsl.localhost\... into the relative path UNC\wsl.localhost\...
+    assert paths.strip_long(long) == original
+    assert sqlite_reader.sqlite_uri(long).startswith('file:') and 'UNC' not in sqlite_reader.sqlite_uri(long)
+
+
+def test_claude_discover_keeps_unc_transcript_paths(monkeypatch):
+    from vibeobservatory import ingest_claude
+    unc = r'\\wsl.localhost\Demo\home\demo\.claude'
+    walked = [(r'\\?\UNC\wsl.localhost\Demo\home\demo\.claude\projects\p', [], ['s.jsonl'])]
+    monkeypatch.setattr(CONFIG, 'claude_profiles', {'wsl': Path(unc)})
+    monkeypatch.setattr(ingest_claude, 'long_path', lambda p: '\\\\?\\UNC\\' + p[2:])
+    monkeypatch.setattr(ingest_claude.os.path, 'isdir', lambda p: True)
+    monkeypatch.setattr(ingest_claude.os, 'walk', lambda root: iter(walked))
+    monkeypatch.setattr(ingest_claude.os.path, 'join', lambda *parts: '\\'.join(parts))
+    assert ingest_claude.discover() == [('wsl', unc + r'\projects\p\s.jsonl')]
 
 
 @pytest.mark.parametrize('explicit', [False, True])

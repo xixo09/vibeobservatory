@@ -166,8 +166,25 @@ async def auth_post(request: Request):
     return await _auth(request, (parse_qs(body).get("token") or [""])[0])
 
 
+def _active_orchestrators() -> frozenset[str]:
+    """Orchestrators shown right now. Switched-off ones keep their rows in the database but are not shown.
+
+    Manual mode: only the selected ones. Automatic mode: all but an undetected T3, because Orca and Herdr links
+    can also come from a transcript entrypoint with no installation on this machine."""
+    if CONFIG.orchestrators_mode == "manual":
+        return frozenset(name for name in orchestrators.NAMES if orchestrators.enabled(CONFIG, name))
+    return frozenset(name for name in orchestrators.NAMES if name != "t3" or orchestrators.enabled(CONFIG, name))
+
+
 def db():
-    return connect(CONFIG.db_path, readonly=True)
+    return _with_active(connect(CONFIG.db_path, readonly=True))
+
+
+def _with_active(con, active: frozenset[str] | None = None):
+    """ORIGIN_SQL asks orchestrator_on() per link: a link of a switched-off orchestrator never makes a session local."""
+    on = _active_orchestrators() if active is None else active
+    con.create_function("orchestrator_on", 1, lambda name: int(name in on), deterministic=True)
+    return con
 
 
 def iso(dt: datetime) -> str:
@@ -192,7 +209,7 @@ ORIGIN_SQL = """CASE
     WHEN s.provider IN ('codex', 'gemini')
       OR EXISTS (SELECT 1 FROM t3_native n0 WHERE n0.native_id = s.native_id)
       OR EXISTS (SELECT 1 FROM session_orchestrator_links ol WHERE ol.provider=s.provider AND ol.native_id=s.native_id
-                 AND ol.evidence='observed' AND ol.local=1)
+                 AND ol.evidence='observed' AND ol.local=1 AND orchestrator_on(ol.orchestrator))
       OR EXISTS (SELECT 1 FROM local_sessions ls WHERE ls.native_id = s.native_id) THEN 'local'
     WHEN s.entrypoint = 't3-code' THEN 'remote'
     ELSE 'unknown' END"""
@@ -230,9 +247,10 @@ LEFT JOIN t3_threads tp ON tp.thread_id = n.thread_id
 T3_COLUMNS = ("t3_thread_id", "t3_title", "t3_project_id", "t3_project", "t3_instance", "delegated_from_thread")
 
 
-def _decorate(con, row, t3_on: bool | None = None) -> dict:
+def _decorate(con, row, active: frozenset[str] | None = None) -> dict:
     d = dict(row)
-    if not (orchestrators.enabled(CONFIG, "t3") if t3_on is None else t3_on):
+    active = _active_orchestrators() if active is None else active
+    if "t3" not in active:
         # T3 switched off: rows imported earlier stay in the database but are not shown.
         d.update(dict.fromkeys(T3_COLUMNS))
     if "eff_max_context_tokens" in d:
@@ -242,7 +260,9 @@ def _decorate(con, row, t3_on: bool | None = None) -> dict:
     d["agent_color"] = CONFIG.profile_color.get(prof)
     d["project"] = d.get("t3_project") or d.get("project_label") or "—"
     d["display_title"] = d.get("t3_title") or d.get("title") or ""
-    d["orchestrators"] = orchestrators.session_links(con, d.get("provider"), d.get("native_id"))
+    # Before _local_project, so neither the title nor the project id comes from a switched-off orchestrator.
+    d["orchestrators"] = [link for link in orchestrators.session_links(con, d.get("provider"), d.get("native_id"))
+                          if link["orchestrator"] in active]
     if not d.get("t3_thread_id"):
         _local_project(d)
     else:
@@ -272,9 +292,16 @@ def _local_project(session: dict) -> None:
     identity = [paths.canonical(session.get("cwd") or "") or session.get("project_label") or ""]
     title = base
     if context:
-        identity += [context["orchestrator"], context.get("worktree") or context.get("workspace") or context["context_id"]]
-        place = context.get("label") or paths.basename(context.get("worktree") or "") or context.get("workspace")
-        title = f"{base} · {orchestrators.LABELS[context['orchestrator']]} · {place}"
+        place = context.get("worktree") or context.get("workspace")
+        name = context.get("label") or paths.basename(context.get("worktree") or "") or context.get("workspace")
+        harness = orchestrators.LABELS[context["orchestrator"]]
+        if place:
+            # One worktree or workspace is one project, whatever folder each session started in.
+            identity = [context["orchestrator"], paths.canonical(place) or place]
+            title = f"{name} · {harness}"
+        else:
+            identity += [context["orchestrator"], context["context_id"]]
+            title = f"{base} · {harness} · {name}"
         session["workspace"] = {k: context.get(k) for k in ("orchestrator", "workspace", "worktree", "label", "evidence")}
     session["project"] = title
     session["project_id"] = "local:" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
@@ -391,14 +418,14 @@ def summaries(keys: list[str], recent: int = 6, minutes: int | None = None,
         return []
     cutoff = iso(datetime.now(timezone.utc) - timedelta(minutes=minutes or CONFIG.live_minutes))
     res_cutoff = _floor_minute(max(cutoff, since) if since else cutoff)
-    con = db()
+    active = _active_orchestrators()
+    con = _with_active(db(), active)
     try:
         marks = ",".join("?" * len(keys))
         rows = con.execute(SUMMARY_SQL + f" WHERE s.session_key IN ({marks})", keys).fetchall()
         out = []
-        t3_on = orchestrators.enabled(CONFIG, "t3")
         for r in rows:
-            d = _decorate(con, r, t3_on)
+            d = _decorate(con, r, active)
             res = resource_cache.get(con, d["session_key"], res_cutoff, d.get("cwd"), until)
             if with_resources:
                 d["resources"] = res
@@ -586,8 +613,9 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
     now_iso = iso(now)
     cutoff = iso(now - timedelta(minutes=minutes))
     day_start = iso(datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0))
-    t3_on = orchestrators.enabled(CONFIG, "t3")
-    con = db()
+    active = _active_orchestrators()
+    t3_on = "t3" in active
+    con = _with_active(db(), active)
     try:
         threads = [] if not t3_on else [dict(r) for r in con.execute(
             """SELECT t.*, COALESCE(t.parent_thread_id, t.delegated_from_thread,
@@ -923,37 +951,37 @@ def sessions(limit: Annotated[int, Query(ge=1, le=500)] = 100,
         where.append("(s.project_label LIKE ? OR s.title LIKE ? OR th.title LIKE ? OR s.session_key LIKE ?)")
         args += [f"%{q}%"] * 4
     sql = SUMMARY_SQL + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY s.last_at DESC LIMIT ? OFFSET ?"
-    con = db()
+    active = _active_orchestrators()
+    con = _with_active(db(), active)
     try:
         rows = con.execute(sql, args + [limit, offset]).fetchall()
-        t3_on = orchestrators.enabled(CONFIG, "t3")
-        return {"sessions": [_decorate(con, r, t3_on) for r in rows]}
+        return {"sessions": [_decorate(con, r, active) for r in rows]}
     finally:
         con.close()
 
 
 @app.get("/api/sessions/{key:path}")
 def session_detail(key: str, limit: Annotated[int, Query(ge=1, le=10000)] = 3000):
-    con = db()
+    active = _active_orchestrators()
+    con = _with_active(db(), active)
     try:
         row = con.execute(SUMMARY_SQL + " WHERE s.session_key = ?", (key,)).fetchone()
         if not row:
             raise HTTPException(404, "session not found")
-        t3_on = orchestrators.enabled(CONFIG, "t3")
-        s = _decorate(con, row, t3_on)
+        s = _decorate(con, row, active)
         events = _events(con, key, limit, newest=False)
         usage = [dict(r) for r in con.execute(
             "SELECT ts, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, reasoning_tokens,"
             " context_tokens FROM usage WHERE session_key = ? ORDER BY ts", (key,))]
         kids = con.execute(SUMMARY_SQL + " WHERE s.parent_session_key = ? ORDER BY s.started_at", (key,)).fetchall()
         now_iso = iso(datetime.now(timezone.utc))
-        children = [{**(d := _decorate(con, r, t3_on)), **_lifecycle(con, d, now_iso)} for r in kids]
+        children = [{**(d := _decorate(con, r, active)), **_lifecycle(con, d, now_iso)} for r in kids]
         if s.get("t3_thread_id"):
             for r in con.execute(
                     SUMMARY_SQL + " WHERE s.agent_kind = 'main' AND (th.delegated_from_thread = ? OR th.thread_id IN"
                     " (SELECT child_thread FROM t3_links WHERE parent_thread = ?)) ORDER BY s.started_at",
                     (s["t3_thread_id"], s["t3_thread_id"])):
-                d = _decorate(con, r, t3_on)
+                d = _decorate(con, r, active)
                 if d["session_key"] not in {c["session_key"] for c in children}:
                     children.append(d)
         for item in [s, *children]:

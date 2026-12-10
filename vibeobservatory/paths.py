@@ -27,17 +27,23 @@ _WSL_RX = re.compile(r"^/mnt/([A-Za-z])(?:/|$)")
 _LONG_PREFIX = ("\\\\?\\", "//?/")
 
 
-def clean(path: str | None) -> str:
-    """Strip quotes, whitespace and the Windows long-path prefix."""
-    if not path:
-        return ""
-    p = str(path).strip().strip('"').strip("'")
+def strip_long(path: str) -> str:
+    """Drop the Win32 long-path prefix: `\\\\?\\C:\\x` -> `C:\\x` and `\\\\?\\UNC\\server\\share` -> `\\\\server\\share`
+    (a bare cut of four characters would leave the relative path `UNC\\server\\share`)."""
+    p = str(path)
     for pre in _LONG_PREFIX:
         if p.startswith(pre):
             p = p[len(pre):]
             if p.upper().startswith("UNC\\"):
                 p = "\\\\" + p[4:]
     return p
+
+
+def clean(path: str | None) -> str:
+    """Strip quotes, whitespace and the Windows long-path prefix."""
+    if not path:
+        return ""
+    return strip_long(str(path).strip().strip('"').strip("'"))
 
 
 def kind(path: str | None) -> str:

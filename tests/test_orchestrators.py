@@ -277,6 +277,60 @@ def test_disabled_t3_leaves_fleet_and_sessions(setup, monkeypatch):
     assert detail["t3_thread_id"] is None and detail["project_id"].startswith("local:")
 
 
+def link_context(con, harness, sid, context_id, worktree):
+    con.execute("INSERT OR REPLACE INTO orchestrator_contexts(orchestrator,context_id,workspace,worktree,label)"
+                " VALUES (?,?,?,?,NULL)", (harness, context_id, "/demo/repo", worktree))
+    con.execute("INSERT INTO session_orchestrator_links(orchestrator,provider,native_id,context_id,relation,evidence,"
+                "source,observed_at,local) VALUES (?,'claude',?,?,'associated','observed','fixture',?,1)",
+                (harness, sid, context_id, TS))
+    con.commit()
+
+
+@pytest.mark.parametrize("harness", ["orca", "herdr"])
+def test_disabled_orca_and_herdr_leave_fleet_sessions_and_detail(setup, monkeypatch, harness):
+    cfg, con = setup
+    monkeypatch.setattr(CONFIG, "db_path", cfg.db_path)
+    now = datetime.now(timezone.utc).isoformat()
+    session(con, started=now)
+    con.execute("UPDATE sessions SET agent_kind = 'main' WHERE session_key = 'claude:native-a'")
+    link_context(con, harness, "native-a", "ctx-a", "/demo/trees/feature")
+    monkeypatch.setattr(CONFIG, "orchestrators_mode", "manual")
+    monkeypatch.setattr(CONFIG, "orchestrators_enabled", [harness])
+    # Only the orchestrator link makes this Claude session local, so it is in the fleet.
+    fleet = server._fleet(60)
+    assert [s["session_key"] for s in fleet["outside"]] == ["claude:native-a"]
+    assert fleet["outside"][0]["workspace"]["orchestrator"] == harness
+    listed = server.sessions(origin="local")["sessions"]
+    assert [s["orchestrators"][0]["orchestrator"] for s in listed] == [harness]
+    detail = server.session_detail("claude:native-a", limit=10)["session"]
+    assert detail["orchestrators"] and h.LABELS[harness] in detail["project"]
+    monkeypatch.setattr(CONFIG, "orchestrators_enabled", [])
+    assert not server._fleet(60)["outside"]  # the link no longer marks the session as local
+    assert not server.sessions(origin="local")["sessions"]
+    listed = server.sessions()["sessions"]
+    assert listed[0]["origin"] == "unknown" and not listed[0]["orchestrators"]
+    detail = server.session_detail("claude:native-a", limit=10)["session"]
+    assert not detail["orchestrators"] and "workspace" not in detail
+    assert h.LABELS[harness] not in detail["project"]
+    # The rows stay in the database; switching the orchestrator back on shows them again.
+    assert con.execute("SELECT COUNT(*) FROM session_orchestrator_links").fetchone()[0] == 1
+    monkeypatch.setattr(CONFIG, "orchestrators_enabled", [harness])
+    assert server.session_detail("claude:native-a", limit=10)["session"]["orchestrators"]
+
+
+@pytest.mark.parametrize("harness", ["orca", "herdr"])
+def test_same_worktree_from_different_folders_is_one_project(setup, monkeypatch, harness):
+    cfg, con = setup
+    monkeypatch.setattr(CONFIG, "db_path", cfg.db_path)
+    for sid, cwd in (("native-a", "/home/demo-user"), ("native-b", "/demo/trees/feature/sub")):
+        session(con, sid, cwd=cwd)
+        link_context(con, harness, sid, "ctx-" + sid, "/demo/trees/feature")
+    listed = {s["native_id"]: s for s in server.sessions()["sessions"]}
+    assert listed["native-a"]["project_id"] == listed["native-b"]["project_id"]
+    assert listed["native-a"]["project"] == f"feature · {h.LABELS[harness]}"
+    assert "demo-user" not in listed["native-a"]["project"]
+
+
 def test_orca_resume_chain_and_wal_only_update(setup):
     cfg, con = setup
     orca_records(cfg)
