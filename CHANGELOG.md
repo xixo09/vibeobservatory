@@ -7,7 +7,7 @@
 - Orca and Herdr support: sessions launched from them are linked to their worktree or pane, marked as observed or inferred, and shown with a harness badge. Their data is read from disk only.
 - Harness selector in Settings: detect T3 Code, Orca and Herdr automatically, or choose them manually.
 - Works without T3 Code: Claude homes are found from `CLAUDE_CONFIG_DIR` (including the Windows user environment) and next to known homes, sessions are marked as local from per-machine markers, and the fleet groups sessions by project when there are no T3 threads.
-- Quota without T3 Code, opt-in: after consent in the setup wizard or Settings, accounts used in the last 24 hours whose data is older than 30 minutes are checked in the background with the official zero-token commands `claude -p "/usage" --no-session-persistence` and `agy usage --json` (minimum interval per account, 10 minutes by default). With T3 Code present its cache is used and no command runs. Credentials are never read.
+- Quota without T3 Code, opt-in: after consent in the setup wizard or Settings, accounts used in the last 24 hours whose data is older than 30 minutes are checked in the background with the official zero-token commands `claude -p "/usage" --no-session-persistence` (with the user's hooks disabled for that call) and `agy usage --json` (minimum interval per account, 10 minutes by default). With T3 Code present its cache is used and no command runs. Credentials are never read.
 - Quota views show the source and age of each reading, and the homes behind each account. Claude homes sharing an account are grouped within the same environment only (Windows and WSL stay separate).
 
 ### Changed
