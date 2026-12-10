@@ -109,6 +109,8 @@ def _int(value) -> int | None:
 
 def refresh(con: sqlite3.Connection) -> dict:
     """Copy threads, native session ids and delegation links into the Observatory store."""
+    if CONFIG.orchestrators_mode == "manual" and "t3" not in CONFIG.orchestrators_enabled:
+        return {"t3": "disabled"}
     source = t3_source()
     if not source.exists() and not source.snap.is_file():
         return {"t3": "missing", "read": source.status()}

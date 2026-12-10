@@ -17,6 +17,7 @@ import { ResourceMap } from './ResourceMap'
 import { Kpi, Panel } from './FleetView'
 import { SourceInventory } from './SourceInventory'
 import { ProjectHeader } from './ProjectHeader'
+import { HarnessBadges } from './HarnessBadges'
 
 type Tab = 'now' | 'tree' | 'sources' | 'context' | 'timeline'
 const TABS: Tab[] = ['now', 'tree', 'sources', 'context', 'timeline']
@@ -177,6 +178,7 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
               <span className="meta-item prov" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span>
               <span className="meta-item mono">{shortModel(s.model)}</span>
               <span className="meta-item">{s.entrypoint ?? '—'}</span>
+              <HarnessBadges session={s} />
               <span className="meta-item">{t('agent.since', { date: clock(s.started_at) })}</span>
               <span className="meta-item">{t('agent.scope', { scope: s.scope ?? '—' })}</span>
             </>}

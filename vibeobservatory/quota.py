@@ -303,9 +303,10 @@ def _t3_instances(t3_dir: Path) -> dict[str, dict]:
 def accounts(cfg) -> list[Account]:
     """Enabled accounts: T3 instances (enabled there and not switched off here) plus configured profiles."""
     from .discovery import discover_agents
+    from .orchestrators import enabled
     agents = discover_agents(cfg)
-    caches = T3CacheSource(caches_dir(cfg))
-    instances = _t3_instances(Path(cfg.t3_dir)) if cfg.discover_t3 else {}
+    caches = T3CacheSource(caches_dir(cfg) if enabled(cfg, "t3") else None)
+    instances = _t3_instances(Path(cfg.t3_dir)) if cfg.discover_t3 and enabled(cfg, "t3") else {}
     out: dict[str, Account] = {}
     order: list[str] = []
     for iid, inst in instances.items():
@@ -348,7 +349,8 @@ _ROLLOUTS = CodexRolloutSource()
 
 def sources(cfg) -> list:
     """Quota sources in priority order. Add new connectors here (each has `name` and `read(account, now)`)."""
-    return [T3CacheSource(caches_dir(cfg)), _ROLLOUTS]
+    from .orchestrators import enabled
+    return [T3CacheSource(caches_dir(cfg) if enabled(cfg, "t3") else None), _ROLLOUTS]
 
 
 def caches_dir(cfg) -> Path:

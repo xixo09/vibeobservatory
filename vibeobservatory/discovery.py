@@ -41,7 +41,7 @@ class Agent:
     scope: str = "work"
     color: str = ""
     enabled: bool = True
-    source: str = "standalone"   # config | t3 | standalone | env | detected
+    source: str = "standalone"   # config | t3 | orca | standalone | env | detected
     instance_id: str = ""        # T3 providerInstanceId when known
     exists: bool = False
     t3_enabled: bool | None = None  # informative: a disabled T3 instance still has history to read
@@ -178,8 +178,11 @@ def _detected(known: list[Agent], cfg) -> list[Agent]:
 def candidates(cfg) -> list[Agent]:
     """Raw discovered homes in priority order (before dedup and pins)."""
     out: list[Agent] = []
-    if cfg.discover_t3:
+    from .orchestrators import enabled
+    if cfg.discover_t3 and enabled(cfg, "t3"):
         out += [a for a in t3_instances(cfg) if a.driver != "gemini"]  # Antigravity homes: ingest_gemini roots
+    from .ingest_orca import homes
+    out += [Agent(id="", driver=r["provider"], home=r["home"], source="orca") for r in homes(cfg)]
     if cfg.discover_standalone:
         out += _standalone(cfg)
     if cfg.discover_env:

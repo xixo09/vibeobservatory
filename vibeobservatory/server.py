@@ -22,6 +22,7 @@ from . import (
     compaction,
     compaction_forecast,
     fx,
+    orchestrators,
     periods,
     pricing,
     quota,
@@ -188,6 +189,8 @@ def _iso_arg(value: str | None) -> str | None:
 ORIGIN_SQL = """CASE
     WHEN s.provider IN ('codex', 'gemini')
       OR EXISTS (SELECT 1 FROM t3_native n0 WHERE n0.native_id = s.native_id)
+      OR EXISTS (SELECT 1 FROM session_orchestrator_links ol WHERE ol.provider=s.provider AND ol.native_id=s.native_id
+                 AND ol.evidence='observed' AND ol.local=1)
       OR EXISTS (SELECT 1 FROM local_sessions ls WHERE ls.native_id = s.native_id) THEN 'local'
     WHEN s.entrypoint = 't3-code' THEN 'remote'
     ELSE 'unknown' END"""
@@ -230,6 +233,11 @@ def _decorate(con, row) -> dict:
     d["agent_color"] = CONFIG.profile_color.get(prof)
     d["project"] = d.get("t3_project") or d.get("project_label") or "—"
     d["display_title"] = d.get("t3_title") or d.get("title") or ""
+    d["orchestrators"] = orchestrators.session_links(con, d.get("provider"), d.get("native_id"))
+    if d.get("t3_thread_id"):
+        d["orchestrators"].insert(0, {"orchestrator": "t3", "context_id": d["t3_thread_id"],
+                                     "evidence": "observed", "relation": "associated", "source": "t3_native",
+                                     "local": 1, "worktree": None, "pane": None})
     parent = d.get("parent_session_key")
     d["link_kind"] = "subagent" if parent else None
     if not parent and d.get("delegated_from_thread"):
@@ -809,7 +817,9 @@ def status():
         st["cycle_age"] = _cycle_age()
     return {"collector": st, "counts": counts,
             "resource_cache": {"size": len(resource_cache.data), "hits": resource_cache.hits, "misses": resource_cache.misses},
-            "client_mode": CONFIG.client_mode, "t3_backends": t3_backends.status_view(CONFIG.t3_dir),
+            "client_mode": CONFIG.client_mode,
+            "t3_backends": t3_backends.status_view(CONFIG.t3_dir) if orchestrators.enabled(CONFIG, "t3") else [],
+            "orchestrators": orchestrators.view(CONFIG),
             "now": iso(datetime.now(timezone.utc))}
 
 

@@ -8,6 +8,7 @@ import { go } from '../route'
 import { projectName } from '../project'
 import type { AgentThread, SessionSummary } from '../types'
 import { SubagentMark } from './SubagentMark'
+import { HarnessBadges } from './HarnessBadges'
 
 function OriginBadge({ origin }: { origin?: string }) {
   const o = origin === 'local' || origin === 'remote' ? origin : 'unknown'
@@ -195,7 +196,7 @@ export function SessionsView({ onOpen, live, tick, agents = [] }: { onOpen: (k: 
             return (
               <tr key={s.session_key} className={live && fresh.has(s.session_key) ? 'hfresh' : undefined} onClick={() => onOpen(s.session_key)}>
                 <td className="hdate" title={clock(s.last_at)}>{clockShort(s.last_at)}</td>
-                <td><OriginBadge origin={s.origin} /></td>
+                <td><OriginBadge origin={s.origin} /> <HarnessBadges session={s} /></td>
                 <td><span className="ptag" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span></td>
                 <td className="ellipsis htitle" title={fullTitle}>{(s.agent_kind === 'subagent' || s.link_kind === 'subagent' || agents.some((a) => a.thread_id === s.t3_thread_id && a.relation === 'subagent')) && <SubagentMark parent={agents.find((a) => a.thread_id === s.t3_thread_id)?.parent_title || rows.find((p) => p.session_key === s.parent_session_key)?.display_title} parentKey={s.parent_session_key} />} <span className="hproj">{proj}</span>{s.display_title ? <> · {s.display_title}</> : null}</td>
                 <td className="mono small" title={s.model ?? undefined}>{shortModel(s.model)}</td>
