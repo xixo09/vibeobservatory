@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Orca and Herdr support: sessions launched from them are linked to their worktree or pane, marked as observed or inferred, and shown with a harness badge. Their data is read from disk only.
+- Harness selector in Settings: detect T3 Code, Orca and Herdr automatically, or choose them manually.
+- Works without T3 Code: Claude homes are found from `CLAUDE_CONFIG_DIR` (including the Windows user environment) and next to known homes, sessions are marked as local from per-machine markers, and the fleet groups sessions by project when there are no T3 threads.
+
+### Changed
+
+- Profile ids are kept per home in `profile_ids.json`, so installing or removing T3 Code no longer splits a profile's history.
+- Detected Claude homes that are copies of another home are skipped and listed in Settings.
+
 ## [0.1.1]
 
 ### Added
