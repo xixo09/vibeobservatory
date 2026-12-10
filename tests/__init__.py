@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 TEST_CONFIG = {
+    "quota_commands": False,
     "schema_version": 1,
     "discovery": {"t3": False, "standalone": False, "env": False, "detected": False},
     "orchestrators": {"mode": "manual", "enabled": ["t3"]},

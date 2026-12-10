@@ -1,4 +1,4 @@
-"""Subscription quota per account, read-only, without network or tokens.
+"""Subscription quota per account from local caches and optional zero-token CLI commands.
 
 Accounts are the agent accounts the app already knows (T3 provider instances and configured profiles), with the
 name and colour the rest of the UI uses. Quota comes from small pluggable *sources*, tried in order per account:
@@ -7,16 +7,18 @@ name and colour the rest of the UI uses. Quota comes from small pluggable *sourc
   2. `CodexRolloutSource`: the last `rate_limits` of the newest Codex rollout, only for Codex accounts T3 has
      no quota for.
 
-A source returns a `Reading` or None. New connectors (pay-as-you-go spend, prepaid balance) add a class with
-the same two methods and an entry in `SOURCES`; the UI shows whatever windows a reading carries.
+A source returns a `Reading` or None. Optional CLI readings are scheduled by quota_commands for stale,
+recently active accounts. The UI shows every reported window and the time and source of each reading.
 
 Only the fields listed here are read from those files: never `auth`, e-mail, plan or any other account data.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,6 +41,9 @@ class Account:
     color: str | None = None
     instance_id: str = ""         # T3 provider instance id ('' when the account is not a T3 instance)
     homes: list[Path] = field(default_factory=list)  # agent homes on disk (Codex rollouts)
+    profiles: list[dict] = field(default_factory=list)
+    instance_ids: list[str] = field(default_factory=list)
+    environment: str = ""
 
 
 @dataclass
@@ -48,6 +53,7 @@ class Reading:
     windows: list[dict] = field(default_factory=list)
     reset_credits: dict | None = None
     unavailable: str | None = None
+    observed: bool = True
 
 
 def _iso(dt: datetime) -> str:
@@ -176,6 +182,12 @@ class T3CacheSource:
         return _cache.load(f, _pick_t3_cache) if f else None
 
     def read(self, account: Account, now: datetime) -> Reading | None:
+        if account.instance_ids:
+            readings = [self.read(Account(i, account.driver, account.label, instance_id=i), now)
+                        for i in account.instance_ids]
+            return max((r for r in readings if r), key=lambda r: (bool(r.windows), r.checked_at or ""), default=None)
+        if not account.instance_id:
+            return None  # a matching profile id alone does not establish a T3 account/home
         doc = self.cached(account.instance_id or account.id)
         ul = (doc or {}).get("usageLimits")
         if not isinstance(ul, dict):
@@ -300,21 +312,55 @@ def _t3_instances(t3_dir: Path) -> dict[str, dict]:
     return {str(k): v for k, v in (inst or {}).items() if isinstance(v, dict)}
 
 
+def home_environment(value: str) -> str:
+    """Classify agent-space paths before Path or a path mapping can erase their environment."""
+    normalized = value.replace("\\", "/")
+    if normalized.lower().startswith(("//wsl.localhost/", "//wsl$/")):
+        parts = normalized.split("/")
+        return "wsl-" + (parts[3].lower() if len(parts) > 3 else "unknown")
+    return "windows" if paths.kind(value) in (paths.WINDOWS, paths.UNC, paths.WSL, paths.MSYS) else "posix"
+
+
+def claude_account_key(home: Path, cfg) -> str | None:
+    """Retain only a salted account id; never cache the document or any identity fields."""
+    from .classify import _salt_for
+    def pick(doc):
+        value = doc.get("oauthAccount", {}).get("accountUuid")
+        if not isinstance(value, str) or not value:
+            return None
+        return hmac.new(_salt_for(str(cfg.data_dir)), value.encode("utf-8"), hashlib.sha256).hexdigest()
+    # Include the salt namespace: the same home can be inspected with separate data dirs in one process.
+    # Do not use the generic file cache, whose key does not include that namespace.
+    try:
+        file = home / ".claude.json"
+        if not file.is_file() and paths.same_file_key(home) == paths.same_file_key(Path.home() / ".claude"):
+            file = Path.home() / ".claude.json"  # native default home uses the sibling config file
+        return pick(json.loads(file.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
 def accounts(cfg) -> list[Account]:
     """Enabled accounts: T3 instances (enabled there and not switched off here) plus configured profiles."""
     from .discovery import discover_agents
     from .orchestrators import enabled
-    agents = discover_agents(cfg)
+    # Quota discovery explicitly excludes Orca. Other ingestion still uses it normally.
+    quota_cfg = replace(cfg, orchestrators_mode="manual",
+                        orchestrators_enabled=[n for n in ("t3", "herdr") if enabled(cfg, n)])
+    agents = discover_agents(quota_cfg)
     caches = T3CacheSource(caches_dir(cfg) if enabled(cfg, "t3") else None)
     instances = _t3_instances(Path(cfg.t3_dir)) if cfg.discover_t3 and enabled(cfg, "t3") else {}
-    out: dict[str, Account] = {}
-    order: list[str] = []
+    found: list[Account] = []
     for iid, inst in instances.items():
         if inst.get("enabled") is False or not _SAFE_ID.match(iid):
             continue
         raw_driver = str(inst.get("driver") or "")
         driver = T3_DRIVERS.get(raw_driver, raw_driver)
-        agent = next((a for a in agents if a.instance_id == iid), None)
+        conf = inst.get("config") or {}
+        home = conf.get("homePath") or (str(cfg.codex_home) if driver == "codex" else "")
+        agent = next((a for a in agents if a.instance_id == iid or
+                      (home and a.home and paths.same_file_key(paths.io_path(a.home)) ==
+                       paths.same_file_key(paths.io_path(home)))), None)
         if agent and not agent.enabled:
             continue
         doc = caches.cached(iid)
@@ -326,22 +372,45 @@ def accounts(cfg) -> list[Account]:
                  or (DRIVER_LABEL.get(pid, "") if pid == driver else "") or str(inst.get("displayName") or "")
                  or DRIVER_LABEL.get(driver, iid))
         color = (agent.color if agent else "") or str(inst.get("accentColor") or "") or None
-        homes = [paths.io_path(agent.home)] if agent and agent.home else []
-        if pid not in out:
-            order.append(pid)
-            out[pid] = Account(pid, driver, label, color, iid, homes)
+        homes = [paths.io_path(agent.home)] if agent and agent.home else ([paths.io_path(home)] if home else [])
+        found.append(Account(pid, driver, label, color, iid, homes,
+                             environment=home_environment(agent.home if agent and agent.home else home)))
     for a in agents:  # configured profiles outside T3 (no instance): only when a source has something for them
-        if not a.enabled or a.id in out:
+        if not a.enabled:
             continue
         homes = [paths.io_path(a.home)] if a.home else []
-        if a.driver == "codex":
-            homes += [Path(h) for h in [cfg.codex_home, *cfg.codex_extra_homes] if Path(h) not in homes]
-        order.append(a.id)
-        out[a.id] = Account(a.id, a.driver, cfg.profile_label.get(a.id) or a.label, a.color or None, "", homes)
-    for acc in out.values():  # Codex T3 instance without homePath: its rollouts are in the Codex homes
-        if acc.driver == "codex" and not acc.homes:
-            acc.homes = [Path(h) for h in [cfg.codex_home, *cfg.codex_extra_homes]]
-    return [out[k] for k in order]
+        found.append(Account(a.id, a.driver, cfg.profile_label.get(a.id) or a.label, a.color or None, "", homes,
+                             environment=home_environment(a.home)))
+    # Antigravity histories are not part of discover_agents' CLI candidates.
+    for label, home in (cfg.antigravity_homes.items() if cfg.discover_standalone else []):
+        if label == "antigravity-cli" and home.is_dir():
+            found.append(Account("gemini-cli", "gemini", "Gemini CLI", homes=[home]))
+    grouped: dict[tuple, Account] = {}
+    used_ids: set[str] = set()
+    for acc in found:
+        home_key = paths.same_file_key(acc.homes[0]) if acc.homes else ""
+        identity = claude_account_key(acc.homes[0], cfg) if acc.driver == "claude" and acc.homes else None
+        environment = acc.environment or (home_environment(str(acc.homes[0])) if acc.homes else "posix")
+        key = (acc.driver, environment, identity or home_key or acc.instance_id or acc.id)
+        profile = {"id": acc.id, "label": acc.label, "home": str(acc.homes[0]) if acc.homes else None}
+        acc.profiles = [profile]
+        acc.instance_ids = [acc.instance_id] if acc.instance_id else []
+        target = grouped.get(key)
+        if target:
+            for h in acc.homes:
+                if h not in target.homes:
+                    target.homes.append(h)
+            if profile not in target.profiles:
+                target.profiles.append(profile)
+            target.instance_ids = list(dict.fromkeys(target.instance_ids + acc.instance_ids))
+        else:
+            if identity:
+                acc.id = "claude-account-" + environment + "-" + identity[:20]
+            elif acc.id in used_ids:
+                acc.id += "-" + hashlib.sha256(home_key.encode()).hexdigest()[:10]
+            used_ids.add(acc.id)
+            grouped[key] = acc
+    return list(grouped.values())
 
 
 _ROLLOUTS = CodexRolloutSource()
@@ -362,7 +431,9 @@ def collect(cfg, now: datetime | None = None) -> dict:
     """`/api/quota`: every enabled account with a reading or a T3 instance, newest reading per source order."""
     now = now or datetime.now(timezone.utc)
     chain = sources(cfg)
-    t3 = chain[0]
+    from .quota_commands import command_manager, recent_activity
+    manager = command_manager(cfg)
+    activity = recent_activity(cfg, now)
     out = []
     for acc in accounts(cfg):
         reading: Reading | None = None
@@ -372,14 +443,21 @@ def collect(cfg, now: datetime | None = None) -> dict:
                 reading = r
                 break
             reading = reading or r  # keep an empty T3 reading (unavailable reason) if nothing better comes
-        if reading is None and not acc.instance_id and not t3.cached(acc.id):
-            continue  # a plain configured profile without any quota source: not an account to list
+        # T3 windows always win, including old ones. Other accounts may use CLI readings.
+        if not (reading and reading.source == "t3" and reading.windows):
+            reading = manager.select_and_schedule(cfg, acc, reading, activity, now)
+        if reading is None and not acc.instance_id:
+            continue
         checked = _parse(reading.checked_at) if reading else None
         out.append({
             "id": acc.id, "label": acc.label, "color": acc.color, "driver": acc.driver,
             "source": reading.source if reading and reading.windows else None,
             "checked_at": reading.checked_at if reading else None,
-            "stale": bool(checked and (now - checked).total_seconds() > STALE_SECONDS),
+            "observed": bool(reading and reading.observed and reading.windows),
+            "profiles": acc.profiles, "homes": [str(h) for h in acc.homes],
+            "warning": manager.warning(acc),
+            "stale": bool(checked and ((now - checked).total_seconds() > STALE_SECONDS or
+                                      any(w["expired"] for w in reading.windows))),
             "windows": reading.windows if reading else [],
             "reset_credits": reading.reset_credits if reading else None,
             "unavailable": reading.unavailable if reading and not reading.windows else None,

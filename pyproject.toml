@@ -26,6 +26,8 @@ classifiers = [
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
+    # zoneinfo needs the IANA database on Windows to parse CLI quota reset times.
+    "tzdata>=2024.1; sys_platform == 'win32'",
     # Archived Codex rollouts (.jsonl.zst): Python 3.14+ uses the stdlib `compression.zstd`.
     "zstandard>=0.22; python_version < '3.14'",
 ]

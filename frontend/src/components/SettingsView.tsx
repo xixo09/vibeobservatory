@@ -15,6 +15,11 @@ const SOURCE_LABEL: Record<Exclude<SettingsAgent['source'], 'env' | 'detected'>,
 const DRIVER_LABEL: Record<SettingsAgent['driver'], string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
 
 interface Draft {
+  quota_commands_consent: 'accepted' | 'declined' | null
+  quota_commands: boolean
+  quota_command_agy: boolean
+  quota_command_claude: boolean
+  quota_command_interval_minutes: number
   agents: SettingsAgent[]
   orchestrators: OrchestratorSettings
   vault_roots: string[]
@@ -34,6 +39,10 @@ function parseRate(text: string): number | null {
 const rateInput = (n: number | null | undefined): string => (n == null ? '' : String(n).replace('.', t('fx.decimal')))
 
 const draftOf = (v: View): Draft => ({
+  quota_commands_consent: v.quota_commands_consent,
+  quota_commands: v.quota_commands, quota_command_agy: v.quota_command_agy,
+  quota_command_claude: v.quota_command_claude,
+  quota_command_interval_minutes: v.quota_command_interval_minutes,
   agents: v.agents.map((a) => ({ ...a })), vault_roots: [...v.vault_roots], secrets_visible: v.secrets_visible,
   scopes: (v.scopes ?? []).map((s) => ({ ...s })),
   orchestrators: { ...v.orchestrators, enabled: [...v.orchestrators.enabled] },
@@ -49,6 +58,11 @@ const agentKey = (a: SettingsAgent): string => `${a.id}\0${a.home}`
 /** Only what changed, so untouched agents are never pinned into config.json. */
 function diff(v: View, d: Draft): SettingsUpdate {
   const out: SettingsUpdate = {}
+  if (v.quota_commands_consent !== d.quota_commands_consent && d.quota_commands_consent) out.quota_commands_consent = d.quota_commands_consent
+  if (v.quota_commands !== d.quota_commands) out.quota_commands = d.quota_commands
+  if (v.quota_command_agy !== d.quota_command_agy) out.quota_command_agy = d.quota_command_agy
+  if (v.quota_command_claude !== d.quota_command_claude) out.quota_command_claude = d.quota_command_claude
+  if (v.quota_command_interval_minutes !== d.quota_command_interval_minutes) out.quota_command_interval_minutes = d.quota_command_interval_minutes
   if (v.orchestrators.mode !== d.orchestrators.mode || JSON.stringify(v.orchestrators.enabled) !== JSON.stringify(d.orchestrators.enabled)) {
     out.orchestrators = { mode: d.orchestrators.mode, enabled: d.orchestrators.enabled }
   }
@@ -122,6 +136,40 @@ function OrchestratorsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: 
         <span className="setmain"><b>{h.label}</b><span className="sethome mono" title={h.path}>{h.path}</span></span>
         <span className="badge">{h.detected ? t('harness.detected') : t('harness.missing')}</span>
       </div>)}
+    </div>
+  </>
+}
+
+function QuotaCommandsEditor({ draft, setDraft, wizard = false }: { draft: Draft; setDraft: (d: Draft) => void; wizard?: boolean }) {
+  const accepted = draft.quota_commands_consent === 'accepted'
+  const choose = (consent: 'accepted' | 'declined') => setDraft({ ...draft, quota_commands_consent: consent,
+    quota_commands: consent === 'accepted', quota_command_agy: consent === 'accepted', quota_command_claude: consent === 'accepted' })
+  const commandLabel = (key: 'quota_commands' | 'quota_command_agy' | 'quota_command_claude') =>
+    t(key === 'quota_commands' ? 'quota.commands' : key === 'quota_command_claude' ? 'quota.claudeCommand' : 'quota.agyCommand')
+  return <>
+    <p className="muted small">{t('quota.consentHelp')}</p>
+    <p>{t(accepted ? 'quota.consentAccepted' : draft.quota_commands_consent === 'declined' ? 'quota.consentDeclined' : 'quota.consentUnknown')}</p>
+    <div className="consent-actions">
+      <button className="pill-btn primary" onClick={() => choose('accepted')} disabled={accepted}>{t('quota.acceptConsent')}</button>
+      <button className="pill-btn" onClick={() => choose('declined')} disabled={draft.quota_commands_consent === 'declined'}>{t(accepted ? 'quota.revokeConsent' : 'quota.declineConsent')}</button>
+    </div>
+    {!wizard && <p className="muted small">{t('quota.commandsHelp')}</p>}
+    <div className="setlist">
+      {(['quota_commands', 'quota_command_claude', 'quota_command_agy'] as const).map((key) => <div key={key} className="setrow">
+        <label className="switch">
+          <input type="checkbox" disabled={!accepted} checked={accepted && draft[key]} aria-label={commandLabel(key)}
+            onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })} />
+          <span className="track"><span /></span>
+        </label>
+        <span className="setmain"><b>{commandLabel(key)}</b></span>
+      </div>)}
+      <label className="setrow">{t('quota.commandInterval')}
+        <select disabled={!accepted} value={draft.quota_command_interval_minutes}
+          onChange={(e) => setDraft({ ...draft, quota_command_interval_minutes: Number(e.target.value) })}>
+          {[...new Set([5, 10, 15, 30, 60, draft.quota_command_interval_minutes])].sort((a, b) => a - b)
+            .map((n) => <option key={n} value={n}>{n} min</option>)}
+        </select>
+      </label>
     </div>
   </>
 }
@@ -330,6 +378,7 @@ export function SettingsPage() {
       {st.error && <p className="notice err">{st.error}</p>}
       {!st.view.config_file && <p className="notice">{t('set.noConfig')}</p>}
       <Panel title={t('harness.title')}><OrchestratorsEditor draft={draft} setDraft={set} /></Panel>
+      <Panel title={t('quota.commands')}><QuotaCommandsEditor draft={draft} setDraft={set} /></Panel>
       <Panel title={t('set.agents')} right={<span className="muted small">{t('set.activeCount', { n: draft.agents.filter((a) => a.enabled).length, total: draft.agents.length })}</span>}>
         <p className="muted small">{t('set.agentsHelp')}</p>
         <AgentsEditor draft={draft} setDraft={set} />
@@ -352,10 +401,10 @@ export function SettingsPage() {
   )
 }
 
-/** First run (no config.json): 1 · detected agents, 2 · watched sources. Skippable with the detected defaults. */
+/** First run: detected agents, watched sources, explicit quota command consent. */
 export function SetupWizard({ onDone, firstRun }: { onDone: () => void; firstRun: boolean }) {
   const st = useSettings()
-  const [step, setStep] = useState<1 | 2>(1)
+  const [step, setStep] = useState<1 | 2 | 3>(1)
   const finish = async (body?: SettingsUpdate) => { if (await st.save(body ?? st.changes)) { onDone(); go({ view: 'fleet' }) } }
   return (
     <div className="setup-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title">
@@ -364,11 +413,11 @@ export function SetupWizard({ onDone, firstRun }: { onDone: () => void; firstRun
           <BrandMark />
           <div>
             <h1 id="setup-title">{t('setup.title')}</h1>
-            <p className="muted small">{t('setup.step', { n: step })} · {step === 1 ? t('setup.agents') : t('setup.sources')}</p>
+            <p className="muted small">{t('setup.step', { n: step })} · {step === 1 ? t('setup.agents') : step === 2 ? t('setup.sources') : t('quota.commands')}</p>
           </div>
           <span className="spacer" />
           <LangSwitch />
-          <ol className="steps" aria-hidden><li className={step === 1 ? 'on' : 'done'}>1</li><li className={step === 2 ? 'on' : ''}>2</li></ol>
+          <ol className="steps" aria-hidden>{[1, 2, 3].map((n) => <li key={n} className={step === n ? 'on' : step > n ? 'done' : ''}>{n}</li>)}</ol>
         </header>
         {!st.draft && <p className="muted pad">{st.error ?? t('setup.detecting')}</p>}
         {st.draft && step === 1 && <>
@@ -381,16 +430,17 @@ export function SetupWizard({ onDone, firstRun }: { onDone: () => void; firstRun
           <h2 className="setup-h">{t('setup.passwords')}</h2>
           <SecretsToggle draft={st.draft} setDraft={st.setDraft} />
         </>}
+        {st.draft && step === 3 && <QuotaCommandsEditor draft={st.draft} setDraft={st.setDraft} wizard />}
         {st.error && st.draft && <p className="notice err">{st.error}</p>}
         <footer>
           {firstRun
-            ? <button className="link" disabled={st.saving} onClick={() => void finish({})} title={t('setup.skipTitle')}>{t('setup.skip')}</button>
+            ? <button className="link" disabled={st.saving} onClick={() => step === 3 ? void finish({ quota_commands_consent: 'declined' }) : setStep(3)} title={t('setup.skipTitle')}>{t('setup.skip')}</button>
             : <button className="link" onClick={() => { onDone(); go({ view: 'settings' }) }}>{t('setup.cancel')}</button>}
           <span className="spacer" />
-          {step === 2 && <button className="pill-btn" onClick={() => setStep(1)}><Icon name="arrowLeft" size={13} /> {t('setup.back')}</button>}
-          {step === 1
-            ? <button className="pill-btn primary" disabled={!st.draft} onClick={() => setStep(2)}>{t('setup.next')} <Icon name="chevronRight" size={13} /></button>
-            : <button className="pill-btn primary" disabled={st.saving} onClick={() => void finish()}><Icon name="check" size={13} /> {st.saving ? t('set.saving') : t('setup.finish')}</button>}
+          {step > 1 && <button className="pill-btn" onClick={() => setStep(step === 3 ? 2 : 1)}><Icon name="arrowLeft" size={13} /> {t('setup.back')}</button>}
+          {step < 3
+            ? <button className="pill-btn primary" disabled={!st.draft} onClick={() => setStep(step === 1 ? 2 : 3)}>{t('setup.next')} <Icon name="chevronRight" size={13} /></button>
+            : <button className="pill-btn primary" disabled={st.saving || !st.draft?.quota_commands_consent} onClick={() => void finish()}><Icon name="check" size={13} /> {st.saving ? t('set.saving') : t('setup.finish')}</button>}
         </footer>
       </div>
     </div>
