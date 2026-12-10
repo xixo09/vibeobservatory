@@ -13,6 +13,7 @@ import type { ActivityResponse, AgentsResponse } from './types'
 import { AlertsButton } from './components/AlertsButton'
 import { AgentView } from './components/AgentView'
 import { FleetView } from './components/FleetView'
+import { FleetEmpty } from './components/FleetEmpty'
 import type { UiConfig } from './components/FleetView'
 import { SettingsPage, SetupWizard } from './components/SettingsView'
 import { LangSwitch } from './components/LangSwitch'
@@ -69,7 +70,7 @@ function MapPage({ data, now, minutes, threadId }: { data: AgentsResponse; now: 
   }, [data])
   const focus = { value: threadId, options, onChange: (id: string) => go({ view: 'map', threadId: id || undefined }) }
 
-  if (agents.length === 0 && !threadId) return <p className="muted pad">{t('app.mapEmpty')}</p>
+  if (agents.length === 0 && !threadId) return <FleetEmpty data={source} />
   if (agents.length === 0) return <p className="muted pad">{t('app.mapThreadGone')} <a className="link" href="#/map">{t('app.seeFleet')}</a></p>
   return (
     <ResourceMap page focus={focus} agents={agents} now={now} onOpen={openGraphNode}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { contextColor, contextPct, duration, fmtTokens, shortModel } from '../api'
 import { COMPACT_COLOR, compactingLabel } from '../compaction'
@@ -8,11 +8,11 @@ import { ago, t, tn } from '../i18n'
 import { Icon } from '../icons'
 import { BrandMark, Wordmark } from './Brand'
 import type { IconName } from '../icons'
-import { fleetProjects, projectRoots } from '../fleetProjects'
+import { fleetProjects, localSessionActive, projectRoots } from '../fleetProjects'
 import { groupByProject, projectName } from '../project'
 import { href } from '../route'
 import type { Route } from '../route'
-import { CHILD_STATUS, loopSuspect, stableOrder, STATUS } from '../status'
+import { CHILD_STATUS, loopSuspect, STATUS } from '../status'
 import type { AgentThread, ChildAgent, ProjectSummary, SessionSummary } from '../types'
 import { ProjectHeader } from './ProjectHeader'
 
@@ -124,7 +124,7 @@ export function Sidebar({ projects, agents, outside, route, now, onSearch }: Pro
     try { const p = JSON.parse(localStorage.getItem('observatory.sidebar') ?? '{}'); return { filter: ['active', 'open', 'all'].includes(p.filter) ? p.filter : 'open', expanded: Array.isArray(p.expanded) ? p.expanded.filter((x: unknown) => typeof x === 'string') : [] } } catch { return { filter: 'open', expanded: [] } }
   })
   const save = (next: typeof prefs) => { setPrefs(next); try { localStorage.setItem('observatory.sidebar', JSON.stringify(next)) } catch { /* storage blocked */ } }
-  const groups = noProjectLast(fleetProjects(agents, projects), (p) => p.title)
+  const groups = noProjectLast(fleetProjects(agents, projects, outside, now), (p) => p.title)
   const kids = new Map<string, AgentThread[]>()
   for (const a of agents) if (!a.snoozed && a.relation === 'subagent' && a.parent_thread) kids.set(a.parent_thread, [...(kids.get(a.parent_thread) ?? []), a])
   // Folded projects keep only what is running, waiting or needs the user, with the subagents behind it.
@@ -132,11 +132,9 @@ export function Sidebar({ projects, agents, outside, route, now, onSearch }: Pro
   const busyKids = new Map([...kids].map(([id, list]) => [id, list.filter((c) => busy(c))]))
   const snoozed = noProjectLast(groupByProject(agents.filter((a) => a.snoozed), (a) => a.project), ([project]) => project)
   const visible = agents.filter((a) => !a.snoozed)
-  const outsideStable = useMemo(() => stableOrder(outside, (s) => s.started_at), [outside])
-  const outsideGroups = useMemo(() => noProjectLast(groupByProject(outsideStable, (s) => s.project), ([project]) => project), [outsideStable])
   const snoozedCount = snoozed.reduce((n, [, l]) => n + l.length, 0)
-  const count = projectRoots(visible).length
-  const working = visible.filter((a) => !a.snoozed && a.status === 'working').length
+  const count = projectRoots(visible).length + outside.length
+  const working = visible.filter((a) => !a.snoozed && a.status === 'working').length + outside.filter((s) => localSessionActive(s, now)).length
 
   return (
     <aside className={`side ${mobileOpen ? 'mobile-open' : ''}`}>
@@ -173,9 +171,21 @@ export function Sidebar({ projects, agents, outside, route, now, onSearch }: Pro
           const roots = projectRoots(p.threads, visible)
           return <div key={p.id} className="sgroup">
             <button type="button" className="project-toggle" aria-expanded={expanded} onClick={() => save({ ...prefs, expanded: expanded ? prefs.expanded.filter((id) => id !== p.id) : [...prefs.expanded, p.id] })}>
-              <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} /><span className={`sdot small ${p.rank === 1 ? 'pulse' : ''}`} style={{ background: p.rank === 0 ? STATUS.approval.color : p.rank === 1 ? STATUS.working.color : STATUS.idle.color }} /><ProjectHeader name={p.title} className="sgroup-title" /><span className="scount">{roots.length}</span>
+              <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} /><span className={`sdot small ${p.rank === 1 ? 'pulse' : ''}`} style={{ background: p.rank === 0 ? STATUS.approval.color : p.rank === 1 ? STATUS.working.color : STATUS.idle.color }} /><ProjectHeader name={p.title} className="sgroup-title" /><span className="scount">{roots.length + p.sessions.length}</span>
             </button>
             {roots.filter((a) => expanded || busy(a)).map((a) => <AgentRow key={a.thread_id} a={a} kids={expanded ? kids : busyKids} route={route} now={now} depth={0} open={open} onToggle={toggle} />)}
+            {p.sessions.filter((s) => expanded || localSessionActive(s, now)).map((s) => (
+              <a key={s.session_key} href={href({ view: 'session', key: s.session_key })}
+                className={`srow ${route.view === 'session' && route.key === s.session_key ? 'sel' : ''}`}>
+                <span className={`sdot small ${localSessionActive(s, now) ? 'pulse' : ''}`} title={t('common.inferred')}
+                  style={{ background: localSessionActive(s, now) ? STATUS.working.color : STATUS.idle.color }} />
+                <span className="sbody">
+                  <span className="stitle" title={s.display_title}>{s.display_title || s.project}</span>
+                  <span className="srow-bot"><span className="smeta">{ago(s.last_at, now)}</span>
+                    <span className="ptag mini" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span></span>
+                </span>
+              </a>
+            ))}
           </div>
         })}
 
@@ -193,29 +203,6 @@ export function Sidebar({ projects, agents, outside, route, now, onSearch }: Pro
           </>
         )}
 
-        {outside.length > 0 && (
-          <>
-            <div className="ssection"><span>{t('side.outside')}</span><span className="scount">{outside.length}</span></div>
-            {outsideGroups.map(([project, list]) => (
-              <div key={project} className="sgroup">
-                <ProjectHeader name={project} className="sgroup-title" />
-                {list.map((s) => (
-                  <a key={s.session_key} href={href({ view: 'session', key: s.session_key })}
-                    className={`srow ${route.view === 'session' && route.key === s.session_key ? 'sel' : ''}`}>
-                    <span className="sdot small" style={{ background: STATUS.idle.color }} />
-                    <span className="sbody">
-                      <span className="stitle" title={s.display_title}>{s.display_title || s.project}</span>
-                      <span className="srow-bot">
-                        <span className="smeta">{ago(s.last_at, now)}</span>
-                        <span className="ptag mini" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span>
-                      </span>
-                    </span>
-                  </a>
-                ))}
-              </div>
-            ))}
-          </>
-        )}
       </div>
     </aside>
   )

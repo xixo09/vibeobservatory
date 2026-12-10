@@ -3,7 +3,7 @@ import { describe } from '../activity'
 import { contextColor, contextPct, duration, fmtTokens, shortModel } from '../api'
 import { COMPACT_COLOR, compactedLabel, compactedText, compactingLabel, forecastLabel } from '../compaction'
 import { OPS, providerColor } from '../categories'
-import { subagentThreads, workingCounts } from '../fleetProjects'
+import { localSessionActive, subagentThreads, workingCounts } from '../fleetProjects'
 import { childCounts, childTitle } from '../graph'
 import { ago, fmtInt, labelOf, t, tn } from '../i18n'
 import { Icon } from '../icons'
@@ -14,6 +14,7 @@ import type { AgentsResponse, AgentThread, Audit } from '../types'
 import { ProjectFleet } from './ProjectFleet'
 import { useQuota } from '../useQuota'
 import { QuotaCard } from './Quota'
+import { FleetEmpty } from './FleetEmpty'
 
 export function Panel({ title, right, children, className = '' }: { title: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -205,13 +206,14 @@ export function AgentCard({ a, now, ui, agents = [] }: { a: AgentThread; now: nu
 export function FleetView({ data, now, ui }: { data: AgentsResponse; now: number; ui: UiConfig }) {
   const quota = useQuota()
   const { roots: open, main, subs: subsRunning } = workingCounts(data.agents)
+  const localRunning = data.outside.filter((s) => localSessionActive(s, now)).length
 
   // Not memoized: they hold translated text and must follow a language change.
   const attention = needsAttention(data.agents, ui.secretsVisible)
   const attentionThreads = new Set(attention.map((x) => x.thread.thread_id)).size
-  const top = open
-    .map((a) => ({ a, pct: contextPct(a.session?.current_context, a.session?.max_context_tokens ?? a.max_context_tokens) }))
-    .filter((x): x is { a: AgentThread; pct: number } => x.pct != null)
+  const top = [...open.map((a) => ({ title: a.title, pct: contextPct(a.session?.current_context, a.session?.max_context_tokens ?? a.max_context_tokens) })),
+    ...data.outside.map((s) => ({ title: s.display_title || s.agent_label, pct: contextPct(s.current_context, s.max_context_tokens) }))]
+    .filter((x): x is { title: string; pct: number } => x.pct != null)
     .sort((x, y) => y.pct - x.pct)[0]
 
   return (
@@ -222,14 +224,14 @@ export function FleetView({ data, now, ui }: { data: AgentsResponse; now: number
       </header>
 
       <div className="kpis k4">
-        <Kpi label={t('fleet.workingNow')} value={main + subsRunning}
-          sub={`${subsRunning ? `${tn('fleet.subsRunning', subsRunning)} · ` : ''}${tn('fleet.openThreads', open.length)}`}
-          color={main + subsRunning ? STATUS.working.color : undefined} />
+        <Kpi label={t('fleet.workingNow')} value={main + subsRunning + localRunning}
+          sub={`${subsRunning ? `${tn('fleet.subsRunning', subsRunning)} · ` : ''}${tn('fleet.openThreads', open.length + data.outside.length)}`}
+          color={main + subsRunning + localRunning ? STATUS.working.color : undefined} />
         <Kpi label={t('fleet.attention')} value={attentionThreads}
           sub={attention.length ? [...new Set(attention.map((x) => x.kind))].map((k) => t(`attKind.${k}`)).join(' · ') : t('fleet.allGood')}
           color={attentionThreads ? STATUS.approval.color : undefined} />
         <Kpi label={t('fleet.outputToday')} value={fmtTokens(data.today.output_tokens)} sub={`${tn('common.responses', data.today.responses, { n: fmtInt(data.today.responses) })} · ${t('fleet.thisComputer')}`} />
-        <Kpi label={t('fleet.topContext')} value={top ? `${top.pct}%` : '—'} sub={top ? top.a.title : t('fleet.topContextEmpty')}
+        <Kpi label={t('fleet.topContext')} value={top ? `${top.pct}%` : '—'} sub={top ? top.title : t('fleet.topContextEmpty')}
           color={contextColor(top?.pct ?? null)} />
       </div>
 
@@ -250,8 +252,8 @@ export function FleetView({ data, now, ui }: { data: AgentsResponse; now: number
         </section>
       )}
 
-      <Panel title={t('fleet.status')} right={<span className="muted small">{tn('fleet.open', open.length)}</span>}>
-        {open.length === 0 && <p className="muted small pad">{t('side.empty')}</p>}
+      <Panel title={t('fleet.status')} right={<span className="muted small">{tn('fleet.open', open.length + data.outside.length)}</span>}>
+        {open.length === 0 && data.outside.length === 0 && <FleetEmpty data={data} />}
         <ProjectFleet data={data} now={now} ui={ui} />
       </Panel>
     </div>

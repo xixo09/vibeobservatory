@@ -116,7 +116,7 @@ class TestT3Discovery(unittest.TestCase):
     def _claude_tree(self, home: Path, marker: str = "settings.json") -> None:
         project = home / "projects" / "demo"
         project.mkdir(parents=True, exist_ok=True)
-        (project / "session.jsonl").touch()
+        (project / f"{home.name}.jsonl").touch()
         (home / marker).touch()
 
     def test_detected_homes_require_settings_and_direct_project_transcript(self) -> None:
@@ -136,17 +136,17 @@ class TestT3Discovery(unittest.TestCase):
         self._claude_tree(self.root / "wrapper" / "nested-home")
         os.environ["CLAUDE_CONFIG_DIR"] = str(self.home_a)
         cfg = self._config()
-        # Discovery needs file names only, even when credentials or settings cannot be read.
-        original_read = Path.read_text
+        # Discovery reads installation keys from .claude.json, never settings, transcripts or credentials.
+        original_open = Path.open
 
-        def guarded_read(path, *args, **kwargs):
-            if self.root in path.parents and path.name not in {"profile_ids.json", "settings.json"}:
+        def guarded_open(path, *args, **kwargs):
+            if self.root in path.parents and path.name not in {"profile_ids.json", "settings.json", ".claude.json"}:
                 self.fail(f"Unexpected content read: {path.name}")
-            if path in {self.home_a / "settings.json", self.home_b / ".claude.json"}:
+            if path in {self.home_a / "settings.json", self.home_b / "settings.json"}:
                 self.fail("Claude settings must only be checked for existence")
-            return original_read(path, *args, **kwargs)
+            return original_open(path, *args, **kwargs)
 
-        with mock.patch.object(Path, "read_text", guarded_read):
+        with mock.patch.object(Path, "open", guarded_open):
             agents = discover_agents(cfg)
         self.assertEqual([(a.home, a.source) for a in agents],
                          [(str(self.home_a), "env"), (str(self.home_b), "detected")])

@@ -182,8 +182,9 @@ def obsidian_vaults() -> list[str]:
 def view(cfg: Config) -> dict:
     """What Setup / Settings show: discovered agents, vault folders, secrets visibility."""
     agents = [{"id": a.id, "driver": a.driver, "home": a.home, "label": a.label, "color": a.color or None,
-               "source": a.source, "enabled": a.enabled, "exists": a.exists, "t3_enabled": a.t3_enabled}
-              for a in discover_agents(cfg)]
+               "source": a.source, "enabled": a.enabled, "exists": a.exists, "t3_enabled": a.t3_enabled,
+               "skipped": a.skipped}
+              for a in discover_agents(cfg, include_skipped=True)]
     return {"config_file": bool(cfg.loaded_from), "agents": agents, "vault_roots": list(cfg.vault_roots),
             "vault_hints": [p for p in obsidian_vaults() if p not in cfg.vault_roots],
             "secrets_visible": bool(cfg.secrets_visible),

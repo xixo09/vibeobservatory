@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { providerColor } from '../categories'
 import { ago, t, tn } from '../i18n'
-import { fleetProjects, projectRoots } from '../fleetProjects'
+import { fleetProjects, localSessionActive, projectRoots } from '../fleetProjects'
 import { href } from '../route'
 import { STATUS } from '../status'
 import type { AgentsResponse, AgentThread } from '../types'
@@ -24,7 +24,7 @@ const isActive = (a: AgentThread) => a.status !== 'idle' || a.children.some((c) 
  * They only move when that changes, never with each action, and never under the pointer or keyboard focus.
  */
 export function ProjectFleet({ data, now, ui }: { data: AgentsResponse; now: number; ui: UiConfig }) {
-  const projects = fleetProjects(data.agents, data.projects)
+  const projects = fleetProjects(data.agents, data.projects, data.outside, now)
   const list = useRef<HTMLDivElement>(null)
   const positions = useRef(new Map<string, { x: number; y: number }>())
   const [previous, setPrevious] = useState(new Map<string, Held>())
@@ -93,31 +93,33 @@ export function ProjectFleet({ data, now, ui }: { data: AgentsResponse; now: num
           if (!p?.open_threads) return null
           // Stable partition: keep creation order within active and idle families.
           const roots = projectRoots(p.threads, visible).sort((a, b) => Number(isActive(b)) - Number(isActive(a)))
-          if (!roots.length) return null // its only threads are subagents shown inside a parent of another project
+          if (!roots.length && !p.sessions.length) return null // its only threads are subagents shown inside a parent of another project
           return (
             <section key={id} data-project={id} className={`fleet-project ${wide ? 'wide' : ''} ${p.rank === 0 ? 'needs-user' : p.rank === 1 ? 'running' : ''}`}>
               <header className="fleet-project-head">
                 <ProjectHeader name={p.title} />
                 {finished.has(id) && <span className="finished">{t('projects.finished')}</span>}
               </header>
-              <div className="cards">{roots.map((a) => <AgentCard key={a.thread_id} a={a} now={now} ui={ui} agents={visible} />)}</div>
+              <div className="cards">
+                {roots.map((a) => <AgentCard key={a.thread_id} a={a} now={now} ui={ui} agents={visible} />)}
+                {p.sessions.map((s) => (
+                  <a className="acard st-idle" key={s.session_key} href={href({ view: 'session', key: s.session_key })}
+                    title={s.workspace?.worktree ?? s.cwd ?? undefined}>
+                    <span className={`sdot small ${localSessionActive(s, now) ? 'pulse' : ''}`}
+                      title={t('common.inferred')} style={{ background: localSessionActive(s, now) ? STATUS.working.color : STATUS.idle.color }} />
+                    <span className="acard-main">
+                      <b>{s.display_title || s.agent_label}</b>
+                      <span className="muted small">{s.workspace?.worktree || s.cwd}</span>
+                      <span className="ptag mini" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span>
+                    </span>
+                    <span className="muted small">{ago(s.last_at, now)}</span>
+                  </a>
+                ))}
+              </div>
             </section>
           )
         })}
       </div>
-      {data.outside.length > 0 && (
-        <section className="fleet-outside">
-          <h3>{t('side.outside')}</h3>
-          {data.outside.map((s) => (
-            <a className="fleet-child" key={s.session_key} href={href({ view: 'session', key: s.session_key })}>
-              <span className="sdot small" style={{ background: STATUS.idle.color }} />
-              <span className="fleet-child-title">{s.display_title || s.project}</span>
-              <span className="ptag mini" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span>
-              <span className="muted">{ago(s.last_at, now)}</span>
-            </a>
-          ))}
-        </section>
-      )}
       {unused.length > 0 && (
         <details className="unused-projects">
           <summary>{tn('projects.unused', unused.length)}</summary>
