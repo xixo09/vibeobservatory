@@ -50,7 +50,7 @@ export function Palette({ agents, onClose }: { agents: AgentThread[]; onClose: (
     })),
     ...hist.filter((s) => !openKeys.has(s.session_key)).map((s) => ({
       key: `s:${s.session_key}`, label: s.display_title || s.project, sub: `${s.project} · ${s.agent_label} · ${ago(s.last_at)}`,
-      color: '#475569', act: () => go({ view: 'session', key: s.session_key }),
+      color: 'var(--data-palette)', act: () => go({ view: 'session', key: s.session_key }),
     })),
   ]
   const pick = (i: number) => { items[i]?.act(); onClose() }

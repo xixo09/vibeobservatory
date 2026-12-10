@@ -159,13 +159,13 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
           </div>
           <div className="agent-meta">
             {status && compacting && (
-              <span className="st-pill" style={{ color: COMPACT_COLOR, borderColor: `${COMPACT_COLOR}66`, background: `${COMPACT_COLOR}14` }}
+              <span className="st-pill" style={{ color: COMPACT_COLOR, borderColor: `color-mix(in srgb, ${COMPACT_COLOR} 40.000%, transparent)`, background: `color-mix(in srgb, ${COMPACT_COLOR} 7.843%, transparent)` }}
                 title={t('compact.title')}>
                 <i className="pulse" style={{ background: COMPACT_COLOR }} />{compacting}
               </span>
             )}
             {status && !compacting && (
-              <span className="st-pill" style={{ color: status.color, borderColor: `${status.color}66`, background: `${status.color}14` }}>
+              <span className="st-pill" style={{ color: status.color, borderColor: `color-mix(in srgb, ${status.color} 40.000%, transparent)`, background: `color-mix(in srgb, ${status.color} 7.843%, transparent)` }}>
                 {thread!.status === 'working' && <i className="pulse" style={{ background: status.color }} />}
                 {status.label}{thread!.status !== 'idle' && thread!.status_since ? ` · ${duration(thread!.status_since, now)}` : ''}
               </span>
@@ -203,7 +203,7 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
                 <>
                   <span>{maxCtx ? t('agent.ofMaxPeak', { max: fmtTokens(maxCtx), peak: fmtTokens(s?.peak_context) }) : t('agent.peak', { peak: fmtTokens(s?.peak_context) })}</span>
                   {ctxPct != null && (
-                    <span className="ctxbar wide"><i style={{ width: `${Math.min(100, ctxPct)}%`, background: ctxCol ?? 'var(--accent)' }} /></span>
+                    <span className="ctxbar wide"><i style={{ width: `${Math.min(100, ctxPct)}%`, background: ctxCol ?? 'var(--data-context)' }} /></span>
                   )}
                 </>
               }
@@ -212,7 +212,7 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
             <Kpi label={t('agent.initialLoad')} value={fmtTokens(s?.initial_context)} sub={detail?.instructions_est_tokens ? t('agent.instructionsTokens', { n: fmtTokens(detail.instructions_est_tokens) }) : t('agent.atStart')} />
             <Kpi label={t('agent.output')} value={fmtTokens(s?.output_tokens)} sub={tn('common.responses', s?.responses ?? 0, { n: fmtInt(s?.responses ?? 0) })} />
             <Kpi label={t('agent.inputTotal')} value={fmtTokens(s?.input_total)} sub={t('agent.inclCache')} />
-            <Kpi label={t('agent.compactions')} value={s?.compactions ?? 0} sub={tn('common.events', s?.event_count ?? 0, { n: fmtInt(s?.event_count ?? 0) })} color={s?.compactions ? '#fbbf24' : undefined} />
+            <Kpi label={t('agent.compactions')} value={s?.compactions ?? 0} sub={tn('common.events', s?.event_count ?? 0, { n: fmtInt(s?.event_count ?? 0) })} color={s?.compactions ? 'var(--data-warning)' : undefined} />
           </div>
 
           <nav className="tabs">
@@ -267,7 +267,7 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
                     const cst = STATUS[c.status]
                     return (
                       <button key={c.thread_id} className="strow" onClick={() => go({ view: 'agent', threadId: c.thread_id })}>
-                        <span className="st-pill" style={{ color: cst.color, borderColor: `${cst.color}66`, background: `${cst.color}14` }}>
+                        <span className="st-pill" style={{ color: cst.color, borderColor: `color-mix(in srgb, ${cst.color} 40.000%, transparent)`, background: `color-mix(in srgb, ${cst.color} 7.843%, transparent)` }}>
                           {c.status === 'working' && <i className="pulse" style={{ background: cst.color }} />}{cst.label}
                         </span>
                         <span className="st-main">
@@ -282,7 +282,7 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
                     const cst = CHILD_STATUS[x.status]
                     return (
                     <button key={x.session_key} className="strow" onClick={() => (x.thread_id ? go({ view: 'agent', threadId: x.thread_id }) : go({ view: 'session', key: x.session_key }))}>
-                      <span className="st-pill" style={{ color: cst.color, borderColor: `${cst.color}66`, background: `${cst.color}14` }}
+                      <span className="st-pill" style={{ color: cst.color, borderColor: `color-mix(in srgb, ${cst.color} 40.000%, transparent)`, background: `color-mix(in srgb, ${cst.color} 7.843%, transparent)` }}
                         title={x.status_evidence === 'observed' ? t('agent.statusObserved') : t('agent.statusInferred')}>
                         {x.status === 'running' && <i className="pulse" style={{ background: cst.color }} />}{cst.label}
                       </span>

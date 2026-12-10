@@ -4,8 +4,8 @@ import { t } from './i18n'
 
 // Tailwind 400 shades (T3 uses them in dark mode), in T3's palette order: the hash indexes this list.
 const PALETTE = [
-  '#9ca3af', '#f87171', '#fb923c', '#fbbf24', '#facc15', '#a3e635', '#4ade80', '#34d399', '#2dd4bf',
-  '#22d3ee', '#38bdf8', '#60a5fa', '#818cf8', '#a78bfa', '#c084fc', '#e879f9', '#f472b6', '#fb7185',
+  'var(--data-gray)', 'var(--data-error)', 'var(--data-state)', 'var(--data-warning)', 'var(--data-secrets)', 'var(--data-memory)', 'var(--data-lime)', 'var(--data-codex)', 'var(--data-folder)',
+  'var(--data-cyan)', 'var(--data-sky)', 'var(--data-claude)', 'var(--data-violet)', 'var(--data-gemini)', 'var(--data-purple)', 'var(--data-hook)', 'var(--data-mcp)', 'var(--data-rose)',
 ]
 const NO_PROJECT = new Set(['no project', 'sin proyecto'])
 const CJK = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]/u

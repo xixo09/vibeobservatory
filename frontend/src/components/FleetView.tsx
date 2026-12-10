@@ -45,11 +45,11 @@ export interface UiConfig {
 export function AuditChips({ audit, ui }: { audit?: Audit; ui: UiConfig }) {
   if (!audit) return null
   const chips: { key: Exclude<keyof Audit, 'failed_check'>; label: string; icon: IconName; color: string; show: boolean }[] = [
-    { key: 'instructions', label: t('category.instructions'), icon: 'book', color: '#f2c46d', show: true },
-    { key: 'state', label: t('category.state'), icon: 'pin', color: '#fb923c', show: ui.hasState },
-    { key: 'vault', label: t('category.vault'), icon: 'vault', color: '#b392f0', show: ui.hasVault },
+    { key: 'instructions', label: t('category.instructions'), icon: 'book', color: 'var(--data-instructions)', show: true },
+    { key: 'state', label: t('category.state'), icon: 'pin', color: 'var(--data-state)', show: ui.hasState },
+    { key: 'vault', label: t('category.vault'), icon: 'vault', color: 'var(--data-vault)', show: ui.hasVault },
     { key: 'secrets', label: t('category.secrets'), icon: 'key', color: OPS.secrets.color, show: ui.secretsVisible },
-    { key: 'internet', label: t('category.internet'), icon: 'globe', color: '#56c8f5', show: true },
+    { key: 'internet', label: t('category.internet'), icon: 'globe', color: 'var(--data-internet)', show: true },
     { key: 'writes', label: t('fleet.auditWrites'), icon: 'pencil', color: OPS.write.color, show: true },
   ]
   return (
@@ -108,7 +108,7 @@ function CtxBar({ a }: { a: AgentThread }) {
   return (
     <span className="ctx" title={limit ? t('fleet.ctxTitle', { used: fmtTokens(a.session.current_context), max: fmtTokens(limit), pct: pct ?? 0 }) : t('fleet.currentContext')}>
       <span className="ctx-num" style={col ? { color: col } : undefined}>{pct != null ? `${pct}%` : fmtTokens(a.session.current_context)}</span>
-      {pct != null && <span className="ctxbar"><i style={{ width: `${Math.min(100, pct)}%`, background: col ?? 'var(--accent)' }} /></span>}
+      {pct != null && <span className="ctxbar"><i style={{ width: `${Math.min(100, pct)}%`, background: col ?? 'var(--data-context)' }} /></span>}
     </span>
   )
 }

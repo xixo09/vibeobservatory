@@ -1,5 +1,18 @@
 /** English texts: the source of the key set (es.ts must have exactly the same keys). */
 export const en = {
+  'theme.label': 'Theme',
+  'theme.help': 'Choose a mode and accent colour. Saved in this browser and applied immediately.',
+  'theme.mode': 'Appearance',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'theme.system': 'System',
+  'theme.accent': 'Accent colour',
+  'theme.indigo': 'Indigo',
+  'theme.teal': 'Teal',
+  'theme.blue': 'Blue',
+  'theme.green': 'Green',
+  'theme.amber': 'Amber',
+  'theme.rose': 'Rose',
   // language and shared texts
   'lang.label': 'Language',
   'lang.en': 'English',

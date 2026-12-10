@@ -130,13 +130,13 @@ function TrendChart({ data, metric }: { data: StatsResponse; metric: Metric }) {
           aria-label={t('stats.chartLabel', { metric: t(`metric.${metric}`) })} aria-describedby="trend-tip"
           onKeyDown={onKey} onFocus={() => setActive((a) => a ?? n - 1)} onBlur={() => setActive(null)}
           onMouseLeave={() => setActive(null)}>
-          <line x1={PL} x2={W - PR} y1={PT + innerH} y2={PT + innerH} stroke="rgba(148,163,220,.2)" />
+          <line x1={PL} x2={W - PR} y1={PT + innerH} y2={PT + innerH} stroke="var(--line-a20)" />
           {[0.25, 0.5, 0.75, 1].map((f) => {
             const y = PT + innerH * (1 - f)
             return (
               <g key={f}>
-                <line x1={PL} x2={W - PR} y1={y} y2={y} stroke="rgba(148,163,220,.12)" />
-                <text x={PL - 6} y={y + 4} textAnchor="end" fontSize="11" fill="#8f95b8">{fmt(maxV * f)}</text>
+                <line x1={PL} x2={W - PR} y1={y} y2={y} stroke="var(--line-a12)" />
+                <text x={PL - 6} y={y + 4} textAnchor="end" fontSize="11" fill="var(--data-chart-label)">{fmt(maxV * f)}</text>
               </g>
             )
           })}
@@ -147,7 +147,7 @@ function TrendChart({ data, metric }: { data: StatsResponse; metric: Metric }) {
             let acc = 0
             return (
               <g key={b.start} onMouseEnter={() => setActive(idx)}>
-                <rect x={PL + idx * step} y={PT} width={step} height={innerH} fill={active === idx ? 'rgba(148,163,220,.08)' : 'transparent'} />
+                <rect x={PL + idx * step} y={PT} width={step} height={innerH} fill={active === idx ? 'var(--line-a08)' : 'transparent'} />
                 {profiles.map((prof) => {
                   const v = cell.get(`${b.start}|${prof}`) ?? 0
                   if (!v) return null
@@ -158,7 +158,7 @@ function TrendChart({ data, metric }: { data: StatsResponse; metric: Metric }) {
                     fill={providerColor(prof)} opacity={faded ? 0.45 : 0.9} pointerEvents="none" />
                 })}
                 {idx % labelEvery === 0 && (
-                  <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="#8f95b8" pointerEvents="none">{bucketLabel(b, kind)}</text>
+                  <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--data-chart-label)" pointerEvents="none">{bucketLabel(b, kind)}</text>
                 )}
               </g>
             )

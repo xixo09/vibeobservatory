@@ -27,39 +27,39 @@ export function ContextChart({ usage, events, maxContext }: { usage: UsageRow[];
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('chart.label')}>
       <defs>
         <linearGradient id="ctxfill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#8b8cf8" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="#8b8cf8" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--data-context)" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="var(--data-context)" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <line x1={PL} x2={W - PR} y1={PT + innerH} y2={PT + innerH} stroke="rgba(148,163,220,.2)" />
+      <line x1={PL} x2={W - PR} y1={PT + innerH} y2={PT + innerH} stroke="var(--line-a20)" />
       {[0.25, 0.5, 0.75, 1].map((f) => (
         <g key={f}>
-          <line x1={PL} x2={W - PR} y1={y(max * f)} y2={y(max * f)} stroke="rgba(148,163,220,.12)" />
-          <text x={PL - 8} y={y(max * f) + 3} textAnchor="end" fontSize="11" fill="#7e84a8">{fmtTokens(max * f)}</text>
+          <line x1={PL} x2={W - PR} y1={y(max * f)} y2={y(max * f)} stroke="var(--line-a12)" />
+          <text x={PL - 8} y={y(max * f) + 3} textAnchor="end" fontSize="11" fill="var(--muted)">{fmtTokens(max * f)}</text>
         </g>
       ))}
       {showLimit && maxContext && (
         <g>
-          <line x1={PL} x2={W - PR} y1={y(maxContext * 0.75)} y2={y(maxContext * 0.75)} stroke="rgba(251,191,36,.35)" strokeDasharray="4 4" />
-          <line x1={PL} x2={W - PR} y1={y(maxContext)} y2={y(maxContext)} stroke="rgba(248,113,113,.5)" strokeDasharray="5 3" />
-          <text x={W - PR - 4} y={y(maxContext) - 4} textAnchor="end" fontSize="11" fill="#f87171">{t('chart.limit', { n: fmtTokens(maxContext) })}</text>
+          <line x1={PL} x2={W - PR} y1={y(maxContext * 0.75)} y2={y(maxContext * 0.75)} stroke="var(--warning-a35)" strokeDasharray="4 4" />
+          <line x1={PL} x2={W - PR} y1={y(maxContext)} y2={y(maxContext)} stroke="var(--error-a50)" strokeDasharray="5 3" />
+          <text x={W - PR - 4} y={y(maxContext) - 4} textAnchor="end" fontSize="11" fill="var(--data-error)">{t('chart.limit', { n: fmtTokens(maxContext) })}</text>
         </g>
       )}
       <path d={area} fill="url(#ctxfill)" />
-      <path d={path} fill="none" stroke="#8b8cf8" strokeWidth="1.8" />
+      <path d={path} fill="none" stroke="var(--data-context)" strokeWidth="1.8" />
       {usage.map((u, i) => (
-        <circle key={i} cx={x(u.ts)} cy={y(u.context_tokens)} r={4.5} fill="#8b8cf8" fillOpacity={0} stroke="none">
+        <circle key={i} cx={x(u.ts)} cy={y(u.context_tokens)} r={4.5} fill="var(--data-context)" fillOpacity={0} stroke="none">
           <title>{`${clock(u.ts)} · ${fmtTokens(u.context_tokens)}${maxContext ? ` (${Math.round((u.context_tokens / maxContext) * 100)}%)` : ''}`}</title>
         </circle>
       ))}
       {compactions.map((c) => (
         <g key={c.id}>
-          <line x1={x(c.ts)} x2={x(c.ts)} y1={PT - 6} y2={PT + innerH} stroke="#fbbf24" strokeDasharray="3 3" />
-          <text x={x(c.ts) + 3} y={PT} fontSize="11" fill="#fbbf24">{t('chart.compaction')}</text>
+          <line x1={x(c.ts)} x2={x(c.ts)} y1={PT - 6} y2={PT + innerH} stroke="var(--data-warning)" strokeDasharray="3 3" />
+          <text x={x(c.ts) + 3} y={PT} fontSize="11" fill="var(--data-warning)">{t('chart.compaction')}</text>
         </g>
       ))}
       {xTicks.map((tick, i) => (
-        <text key={i} x={tick.x} y={H - 8} textAnchor={tick.anchor} fontSize="10.5" fill="#7e84a8">{tick.label}</text>
+        <text key={i} x={tick.x} y={H - 8} textAnchor={tick.anchor} fontSize="10.5" fill="var(--muted)">{tick.label}</text>
       ))}
     </svg>
   )

@@ -41,7 +41,7 @@ export function itemDepth(it: ResItem): Depth {
   if (it.ops.has('search')) return 'search'
   return 'other'
 }
-export const DEPTH_COLOR: Record<Depth, string> = { write: OPS.write.color, read: OPS.read.color, search: OPS.read.color, other: '#94a3b8' }
+export const DEPTH_COLOR: Record<Depth, string> = { write: OPS.write.color, read: OPS.read.color, search: OPS.read.color, other: 'var(--data-shell)' }
 export const depthLabel = (it: ResItem) => text(`depth.${itemDepth(it)}`)
 
 /** Groups that can fold into one card (one line per skill, hook, command intent, server or task). */

@@ -2,6 +2,19 @@ import type { en } from './en'
 
 /** Spanish texts (Spain). A missing or extra key is a type error. */
 export const es: Record<keyof typeof en, string> = {
+  'theme.label': 'Tema',
+  'theme.help': 'Elige el modo y el color de acento. Se guarda en este navegador y se aplica al instante.',
+  'theme.mode': 'Apariencia',
+  'theme.light': 'Claro',
+  'theme.dark': 'Oscuro',
+  'theme.system': 'Sistema',
+  'theme.accent': 'Color de acento',
+  'theme.indigo': 'Índigo',
+  'theme.teal': 'Verde azulado',
+  'theme.blue': 'Azul',
+  'theme.green': 'Verde',
+  'theme.amber': 'Ámbar',
+  'theme.rose': 'Rosa',
   // language and shared texts
   'lang.label': 'Idioma',
   'lang.en': 'English',

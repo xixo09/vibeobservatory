@@ -6,15 +6,15 @@ import type { AgentStatus, AgentThread, ChildStatus, ObsEvent, SessionSummary } 
 
 /** Labels are getters: they follow the current language. */
 export const STATUS: Record<AgentStatus, { readonly label: string; color: string }> = {
-  waiting: { get label() { return t('status.waiting') }, color: '#5eead4' },
-  working: { get label() { return t('status.working') }, color: '#5eead4' },
-  approval: { get label() { return t('status.approval') }, color: '#f87171' },
-  error: { get label() { return t('status.error') }, color: '#f87171' },
-  idle: { get label() { return t('status.idle') }, color: '#7e84a8' },
+  waiting: { get label() { return t('status.waiting') }, color: 'var(--data-success)' },
+  working: { get label() { return t('status.working') }, color: 'var(--data-success)' },
+  approval: { get label() { return t('status.approval') }, color: 'var(--data-error)' },
+  error: { get label() { return t('status.error') }, color: 'var(--data-error)' },
+  idle: { get label() { return t('status.idle') }, color: 'var(--muted)' },
 }
 
 /** Worth a look, but nobody is blocked waiting for the user. */
-const WARN = '#fbbf24'
+const WARN = 'var(--data-warning)'
 
 /** Same target repeated in a row: a cheap signal of an agent stuck in a loop. */
 export function loopSuspect(recent: ObsEvent[] | undefined, n = 4): ObsEvent | null {
@@ -134,7 +134,7 @@ export function useAlerts(agents: AgentThread[] | undefined, outside?: SessionSu
 /** Subagent lifecycle (children[]): dots carry live status only, never the provider. */
 export const CHILD_STATUS: Record<ChildStatus, { readonly label: string; color: string }> = {
   running: { get label() { return t('child.running') }, color: STATUS.working.color },
-  done: { get label() { return t('child.done') }, color: '#64748b' },
+  done: { get label() { return t('child.done') }, color: 'var(--data-other)' },
   error: { get label() { return t('child.error') }, color: STATUS.error.color },
 }
 
@@ -161,7 +161,7 @@ export function needsAttention(agents: AgentThread[], secretsVisible: boolean): 
     const max = s?.max_context_tokens ?? a.max_context_tokens
     const pct = s?.current_context != null && max ? Math.round((s.current_context / max) * 100) : null
     if (pct != null && pct >= CTX_WARN) out.push({ thread: a, kind: 'context', color: pct >= 90 ? STATUS.error.color : WARN, text: t('att.context', { pct }) })
-    if (secretsVisible && (s?.audit?.secrets ?? 0) > 0) out.push({ thread: a, kind: 'secrets', color: '#facc15', text: tn('att.secrets', s!.audit!.secrets) })
+    if (secretsVisible && (s?.audit?.secrets ?? 0) > 0) out.push({ thread: a, kind: 'secrets', color: 'var(--data-secrets)', text: tn('att.secrets', s!.audit!.secrets) })
   }
   const rank = { approval: 0, error: 1, loop: 2, context: 3, secrets: 4 }
   return out.sort((x, y) => rank[x.kind] - rank[y.kind])

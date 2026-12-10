@@ -13,7 +13,7 @@ function alsoOf(e: ObsEvent): string[] {
 
 export function CatIcon({ c }: { c: string }) {
   const info = cat(c)
-  return <span className="evicon" style={{ background: `${info.color}1f`, color: info.color, borderColor: `${info.color}44` }}><Icon name={info.icon} size={12} /></span>
+  return <span className="evicon" style={{ background: `color-mix(in srgb, ${info.color} 12.157%, transparent)`, color: info.color, borderColor: `color-mix(in srgb, ${info.color} 26.667%, transparent)` }}><Icon name={info.icon} size={12} /></span>
 }
 
 /** What a list shows for an event: a plain phrase for commands, the first line of long texts, else the short target. */

@@ -137,8 +137,8 @@ export function contextPct(used: number | null | undefined, max: number | null |
 
 export function contextColor(pct: number | null): string | undefined {
   if (pct == null) return undefined
-  if (pct >= 90) return '#f87171'
-  if (pct >= 75) return '#fbbf24'
+  if (pct >= 90) return 'var(--data-error)'
+  if (pct >= 75) return 'var(--data-warning)'
   return undefined
 }
 

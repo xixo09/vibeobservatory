@@ -10,6 +10,7 @@ import type { GraphAgent } from '../graph'
 import { ago, labelOf, t, tn } from '../i18n'
 import { Icon } from '../icons'
 import { CHILD_STATUS } from '../status'
+import { useResolvedTheme } from '../theme'
 import type { ChildAgent } from '../types'
 import { joinWith, lastSegment, sepOf, splitPath } from '../pathUtil'
 import type { ResGroup } from '../types'
@@ -534,6 +535,7 @@ export function ResourceMap({ agents, now, onOpen, focus, height, page, footer }
   footer?: ReactNode
 }) {
   const flowBox = useRef<HTMLDivElement>(null)
+  const resolvedTheme = useResolvedTheme()
   const [density, setDensityState] = useState<Density | null>(readDensity)
   /** Groups whose folding differs from what the density decides (double click or detail panel). */
   const [flip, setFlip] = useState<Set<ResGroup>>(new Set())
@@ -659,8 +661,8 @@ export function ResourceMap({ agents, now, onOpen, focus, height, page, footer }
       if (!parent || !agentX.has(parent)) continue
       edges.push({
         id: `a:${parent}>${p.a.id}`, source: parent, sourceHandle: 'rs', target: p.a.id, targetHandle: 'lt', type: 'smoothstep',
-        className: 'e-agent', style: { stroke: '#8b8cf8', strokeDasharray: p.a.active ? undefined : '4 4' },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#8b8cf8', width: 14, height: 14 },
+        className: 'e-agent', style: { stroke: 'var(--data-context)', strokeDasharray: p.a.active ? undefined : '4 4' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--data-context)', width: 14, height: 14 },
       })
     }
     return { nodes, edges }
@@ -772,9 +774,9 @@ export function ResourceMap({ agents, now, onOpen, focus, height, page, footer }
             if (n.type === 'res' && g && GROUPABLE.includes(g)) { toggleFold(g); setSelected('') }
           }}
           onPaneClick={() => { setSelected(''); setAgentSel(''); setFiltersOpen(false) }}
-          forceColorMode="dark"
+          forceColorMode={resolvedTheme}
         >
-          <Background variant={BackgroundVariant.Dots} gap={26} size={1.2} color="rgba(148, 163, 220, .12)" />
+          <Background variant={BackgroundVariant.Dots} gap={26} size={1.2} color="var(--line-a12)" />
           <Controls showInteractive={false} position="bottom-left" fitViewOptions={{ padding: 0.06 }} />
         </ReactFlow>
         {pending > 0 && <span className="map-held" role="status">{tn('map.held', pending)}</span>}
