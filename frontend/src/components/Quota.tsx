@@ -196,8 +196,17 @@ function DetailWindow({ w, color, now, providerLabel = false }: { w: QuotaWindow
 const ORDER: Record<QuotaKind, number> = { session: 0, weekly: 1, monthly: 2, other: 3 }
 
 /** Metrics: every window of every account, reset credits and when it was read. */
-export function QuotaDetail({ quota, now }: { quota: QuotaResponse | null; now: number }) {
-  if (!quota || quota.accounts.length === 0) return null
+export function QuotaDetail({ quota, now, showEmpty = false }: { quota: QuotaResponse | null; now: number; showEmpty?: boolean }) {
+  if (!quota || quota.accounts.length === 0) {
+    if (!showEmpty) return null
+    return (
+      <Panel title={<span id="quota">{t('quota.detailTitle')}</span>} className="quota-detail">
+        <p className="muted small" role="status">
+          {!quota ? t('common.loading') : <>{t('quota.empty')} <a className="link" href={href({ view: 'settings' })}>{t('nav.settings')}</a>.</>}
+        </p>
+      </Panel>
+    )
+  }
   const colors = accountColors(quota.accounts)
   return (
     <Panel title={<span id="quota">{t('quota.detailTitle')}</span>} className="quota-detail" right={<span className="muted small">{t('quota.detailHint')}</span>}>

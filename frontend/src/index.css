@@ -1166,3 +1166,8 @@ tr.hfresh td { animation: hfresh 2.4s ease-out; }
   .map-toolbar { flex-wrap: wrap; }
   .theme-menu { width: calc(100vw - 24px); }
 }
+@media (max-width: 480px) {
+  .snav { gap: 2px; padding: 4px 3px; scrollbar-width: thin; }
+  .snav a { gap: 4px; padding: 6px 6px; font-size: 11.5px; flex: none; }
+  .snav a svg { width: 13px; height: 13px; flex: none; }
+}

@@ -10,13 +10,14 @@ secrets stay always on; `secrets_visible` only hides the audit in the UI.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import secrets
 import shutil
 import sys
 import threading
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -33,6 +34,7 @@ DRIVERS = {"claude", "codex", "gemini"}
 MAX_VAULTS = 20
 MAX_SCOPES = 50
 _SAVE_LOCK = threading.Lock()
+log = logging.getLogger("observatory.settings")
 
 
 class QuotaConsentError(ValueError):
@@ -212,13 +214,26 @@ def fx_view(cfg: Config) -> dict:
             "last_attempt": state.get("last_attempt"), "last_error": state.get("last_error")}
 
 
+def _quarantine_corrupt(f: Path, reason: str) -> None:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = f.with_name(f"config.json.corrupt-{stamp}")
+    if target.exists():
+        target = f.with_name(f"config.json.corrupt-{stamp}-{secrets.token_hex(2)}")
+    f.replace(target)
+    log.warning("corrupt config.json renamed to %s (%s)", target.name, reason)
+
+
 def _read(f: Path) -> dict:
     try:
         data = json.loads(f.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {"schema_version": SCHEMA_VERSION}
+    except ValueError as exc:
+        _quarantine_corrupt(f, str(exc))
+        return {"schema_version": SCHEMA_VERSION}
     if not isinstance(data, dict):
-        raise TypeError("config.json is not a JSON object")
+        _quarantine_corrupt(f, "not a JSON object")
+        return {"schema_version": SCHEMA_VERSION}
     return data
 
 

@@ -328,6 +328,8 @@ def load_config(data_dir: str | os.PathLike | None = None, *, discover: bool = T
     if f.is_file():
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise TypeError("config.json is not a JSON object")
             if int(data.get("schema_version") or SCHEMA_VERSION) > SCHEMA_VERSION:
                 log.warning("config.json schema_version %s is newer than supported (%s)",
                             data.get("schema_version"), SCHEMA_VERSION)

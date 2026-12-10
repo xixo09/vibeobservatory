@@ -277,11 +277,8 @@ def _local_project(session: dict) -> None:
 
 def _fleet_sources() -> list[dict]:
     """Small metadata-only view: an empty configured directory is not an installed harness."""
-    markers = {"t3": ("settings.json", "statev2.sqlite"),
-               "orca": ("agent-session-domain.db", "agent-hooks/agent-identities.db", "agent-hooks/last-status.db"),
-               "herdr": ("session.json",)}
     return [{"id": name, "label": orchestrators.LABELS[name],
-             "detected": any((orchestrators.data_path(CONFIG, name) / f).is_file() for f in markers[name]),
+             "detected": orchestrators.detected(CONFIG, name),
              "enabled": orchestrators.enabled(CONFIG, name)} for name in orchestrators.NAMES]
 
 

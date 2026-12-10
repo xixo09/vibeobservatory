@@ -13,6 +13,11 @@ from .sqlite_reader import SqliteSource
 
 NAMES = ("t3", "orca", "herdr")
 LABELS = {"t3": "T3 Code", "orca": "Orca", "herdr": "Herdr"}
+MARKERS = {
+    "t3": ("settings.json", "statev2.sqlite"),
+    "orca": ("agent-session-domain.db", "agent-hooks/agent-identities.db", "agent-hooks/last-status.db"),
+    "herdr": ("session.json",),
+}
 _DB_CACHE: dict[tuple, tuple[tuple, list[dict]]] = {}
 
 
@@ -32,17 +37,23 @@ def data_path(cfg, name: str) -> Path:
     return base / name
 
 
+def detected(cfg, name: str) -> bool:
+    """True when the harness folder holds at least one of its marker files."""
+    root = data_path(cfg, name)
+    return any((root / marker).is_file() for marker in MARKERS.get(name, ()))
+
+
 def enabled(cfg, name: str) -> bool:
     # The legacy switch still limits T3 discovery. An explicit t3_dir also works without discovery.t3.
     if cfg.orchestrators_mode == "manual":
         return name in cfg.orchestrators_enabled
-    return data_path(cfg, name).is_dir()
+    return detected(cfg, name)
 
 
 def view(cfg) -> dict:
     return {"mode": cfg.orchestrators_mode, "enabled": list(cfg.orchestrators_enabled),
             "available": [{"id": name, "label": LABELS[name], "path": str(data_path(cfg, name)),
-                           "detected": data_path(cfg, name).is_dir(), "enabled": enabled(cfg, name)} for name in NAMES]}
+                           "detected": detected(cfg, name), "enabled": enabled(cfg, name)} for name in NAMES]}
 
 
 def stamp(path: Path) -> tuple | None:

@@ -219,6 +219,7 @@ class PricingTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.cfg = Config(data_dir=self.tmp / "data", t3_dir=self.tmp / "userdata")
         self.cfg.t3_dir.mkdir()
+        (self.cfg.t3_dir / "settings.json").write_text("{}", encoding="utf-8")
         self.con = init_db(self.tmp / "o.sqlite")
         self.addCleanup(self.con.close)
         st = Store(self.con)

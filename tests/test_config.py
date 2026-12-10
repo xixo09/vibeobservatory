@@ -104,6 +104,43 @@ class TestConfig(unittest.TestCase):
         finally:
             set_config(saved)
 
+    def test_non_object_and_corrupt_config_fail_closed_and_recover_on_save(self) -> None:
+        from vibeobservatory import quota_commands, server, settings
+
+        from .asgi_util import http
+
+        saved = load_config(CONFIG.data_dir, discover=False)
+        saved.__dict__.update({k: v for k, v in CONFIG.__dict__.items()})
+        try:
+            for raw in ("[]", "null", '"x"', "123", "{corrupt"):
+                with self.subTest(raw=raw), tempfile.TemporaryDirectory() as td:
+                    ddir = Path(td)
+                    (ddir / "config.json").write_text(raw, encoding="utf-8")
+                    cfg = load_config(ddir, discover=False)
+                    self.assertEqual(cfg.loaded_from, "")
+                    self.assertIsNone(cfg.quota_commands_consent)
+                    self.assertFalse(quota_commands.commands_enabled(cfg))
+                    cfg.discover_t3 = cfg.discover_standalone = cfg.discover_env = cfg.discover_detected = False
+                    set_config(cfg)
+                    with mock.patch.object(settings, "discover_agents", return_value=[]):
+                        status, _, body = http(
+                            server.app, "PUT", "/api/settings",
+                            body=json.dumps({"quota_commands_consent": "declined"}).encode("utf-8"),
+                            headers={"host": "127.0.0.1:8765", "origin": "http://127.0.0.1:8765",
+                                     "content-type": "application/json"},
+                        )
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(json.loads(body)["quota_commands_consent"], "declined")
+                    corrupt_files = list(ddir.glob("config.json.corrupt-*"))
+                    self.assertEqual(len(corrupt_files), 1)
+                    self.assertEqual(corrupt_files[0].read_text(encoding="utf-8"), raw)
+                    self.assertFalse((ddir / "config.json.bak").exists())
+                    reloaded = json.loads((ddir / "config.json").read_text(encoding="utf-8"))
+                    self.assertEqual(reloaded["schema_version"], cfgmod.SCHEMA_VERSION)
+                    self.assertEqual(reloaded["quota_commands_consent"], "declined")
+        finally:
+            set_config(saved)
+
 
 class TestDiscoveryPins(unittest.TestCase):
     def test_pins_dedup_and_stable_ids(self) -> None:
