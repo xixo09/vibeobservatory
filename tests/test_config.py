@@ -18,6 +18,25 @@ def _write(d: Path, data: dict) -> None:
 
 
 class TestConfig(unittest.TestCase):
+    def test_claude_config_dir_from_registry_and_process_precedence(self) -> None:
+        with mock.patch.dict(os.environ), mock.patch.object(cfgmod, "_registry_user_env", return_value="/srv/claude") as reg:
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+            self.assertEqual(cfgmod.claude_config_dir(), str(Path("/srv/claude")))
+            reg.assert_called_once_with("CLAUDE_CONFIG_DIR")
+            reg.reset_mock()
+            os.environ["CLAUDE_CONFIG_DIR"] = "/srv/claude-work"
+            self.assertEqual(cfgmod.claude_config_dir(), str(Path("/srv/claude-work")))
+            reg.assert_not_called()
+
+    def test_claude_config_dir_missing_and_detection_toggle(self) -> None:
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+            with mock.patch.object(cfgmod, "_registry_user_env", return_value=None):
+                self.assertIsNone(cfgmod.claude_config_dir())
+            self.assertTrue(load_config(td, discover=False).discover_detected)
+            _write(Path(td), {"discovery": {"detected": False}})
+            self.assertFalse(load_config(td, discover=False).discover_detected)
+
     def test_data_dir_resolution(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             with mock.patch.dict(os.environ, {"OBSERVATORY_DATA_DIR": td}):
@@ -92,7 +111,7 @@ class TestDiscoveryPins(unittest.TestCase):
             home = Path(td) / "claude-a"
             home.mkdir()
             alias = Path(td) / "Claude-A"  # same folder on case-insensitive filesystems
-            _write(Path(td), {"discovery": {"t3": False, "standalone": False, "env": True},
+            _write(Path(td), {"discovery": {"t3": False, "standalone": False, "env": True, "detected": False},
                               "profiles": [{"id": "Pinned", "driver": "claude", "home": str(home), "label": "A"}]})
             with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(alias if os.name == "nt" else home)}):
                 cfg = load_config(td)

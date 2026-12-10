@@ -4,24 +4,32 @@ Sources, in priority order (deduplicated by normcase(realpath) of the home on di
   1. T3 Code `settings.json` -> `providerInstances` (driver, displayName, enabled, config.homePath, accentColor);
      homePath is agent space and goes through OBSERVATORY_PATH_MAP only to touch the disk;
   2. standard standalone CLI homes (~/.claude, CODEX_HOME, ~/.codex);
-  3. process env fallback (CLAUDE_CONFIG_DIR), lowest priority.
-Without T3 (no settings.json) only 2 and 3 apply.
+  3. process / Windows user env fallback (CLAUDE_CONFIG_DIR);
+  4. nearby Claude homes with both settings and transcripts (metadata checks only).
+Without T3 (no settings.json) only 2, 3 and 4 apply.
 User pins in config.json (`profiles`) override id, label, scope, color and enabled for the home they name.
 
-The id stored in sessions.profile is immutable: a pinned id, else a stable id derived from the home path,
-never a display name.
+The first id assigned to a canonical home is kept in <data dir>/profile_ids.json, independently of T3.
+User pins override the registry without replacing its original assignment. Discovery (including the agents
+CLI) writes only this local metadata, atomically and only on change. Call discover_agents(persist_ids=False)
+with a Config loaded using discover=False for a strictly read-only inspection.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import paths
 
 HOME = Path.home()
+log = logging.getLogger("observatory.discovery")
+_IDS_LOCK = threading.Lock()
 
 
 @dataclass
@@ -33,7 +41,7 @@ class Agent:
     scope: str = "work"
     color: str = ""
     enabled: bool = True
-    source: str = "standalone"   # config | t3 | standalone | env
+    source: str = "standalone"   # config | t3 | standalone | env | detected
     instance_id: str = ""        # T3 providerInstanceId when known
     exists: bool = False
     t3_enabled: bool | None = None  # informative: a disabled T3 instance still has history to read
@@ -107,8 +115,64 @@ def _standalone(cfg) -> list[Agent]:
 
 
 def _env(cfg) -> list[Agent]:
-    value = os.environ.get("CLAUDE_CONFIG_DIR")
+    from .config import claude_config_dir
+    value = claude_config_dir()
     return [Agent(id="", driver="claude", home=value, source="env")] if value else []
+
+
+def _outside_secrets(home: Path) -> bool:
+    """Do not enumerate secrets folders, including aliases into them."""
+    return not any(p.casefold() == "secrets" for p in (*home.parts, *home.resolve().parts))
+
+
+def _claude_home(home: Path) -> bool:
+    """Recognize a home by file names only; never open settings, transcripts or credentials."""
+    try:
+        if not _outside_secrets(home) or not home.is_dir():
+            return False
+        if not ((home / ".claude.json").is_file() or (home / "settings.json").is_file()):
+            return False
+        projects = home / "projects"
+        if not _outside_secrets(projects):
+            return False
+        for project in projects.iterdir():
+            if _outside_secrets(project) and project.is_dir():
+                if any(_outside_secrets(p) and p.is_file() for p in project.glob("*.jsonl")):
+                    return True
+    except (OSError, RuntimeError):
+        pass
+    return False
+
+
+def _detected(known: list[Agent], cfg) -> list[Agent]:
+    """One level of siblings of known Claude homes plus ~/.claude-*; never scan recursively."""
+    hints = [a.home for a in known if a.driver == "claude" and a.home]
+    hints += [p.home for p in cfg.profiles if p.driver == "claude" and p.home]
+    guesses: dict[str, str] = {}
+    try:
+        if _outside_secrets(HOME):
+            for home in sorted(HOME.glob(".claude-*")):
+                guesses.setdefault(_key(str(home)), str(home))
+    except (OSError, RuntimeError):
+        pass
+    parents: set[str] = set()
+    for hint in hints:
+        parent = paths.split(hint)[0]
+        disk = paths.io_path(parent)
+        k = _key(parent)
+        if k in parents:
+            continue
+        parents.add(k)
+        try:
+            if not _outside_secrets(disk):
+                continue
+            for home in sorted(disk.iterdir()):
+                candidate = paths.join(parent, home.name)
+                guesses.setdefault(_key(candidate), candidate)
+        except (OSError, RuntimeError):
+            continue
+    return [Agent(id="", driver="claude", home=home, source="detected")
+            for home in guesses.values() if _claude_home(paths.io_path(home))]
 
 
 def candidates(cfg) -> list[Agent]:
@@ -120,10 +184,50 @@ def candidates(cfg) -> list[Agent]:
         out += _standalone(cfg)
     if cfg.discover_env:
         out += _env(cfg)
+    if cfg.discover_detected:
+        out += _detected(out, cfg)
     return out
 
 
-def discover_agents(cfg) -> list[Agent]:
+def _read_profile_ids(file: Path) -> dict[str, str]:
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and k and isinstance(v, str) and v}
+
+
+def _write_profile_ids(file: Path, ids: dict[str, str]) -> None:
+    tmp = None
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=file.parent,
+                                         prefix=".profile_ids.", suffix=".tmp", delete=False) as f:
+            tmp = Path(f.name)
+            json.dump(ids, f, indent=2, sort_keys=True, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, file)
+    except OSError:
+        log.warning("Could not persist profile ids; discovery will retry on its next run")
+    finally:
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass  # a failed cleanup must not prevent read-only discovery
+
+
+def discover_agents(cfg, *, persist_ids: bool = True) -> list[Agent]:
+    """Resolve homes and pins. persist_ids=False reads the registry without creating or changing it."""
+    with _IDS_LOCK:
+        return _discover_agents(cfg, persist_ids=persist_ids)
+
+
+def _discover_agents(cfg, *, persist_ids: bool) -> list[Agent]:
+    file = cfg.data_dir / "profile_ids.json"
+    saved_ids = _read_profile_ids(file)
     found: list[Agent] = []
     keys: dict[str, Agent] = {}
     for a in candidates(cfg):
@@ -136,6 +240,7 @@ def discover_agents(cfg) -> list[Agent]:
         if a.source != "t3" and not a.exists:
             continue  # standalone/env guesses only count when the folder is there
         keys[k] = a
+        a.id = saved_ids.get(k) or a.id or a.instance_id or stable_id(a.driver, a.home)
         found.append(a)
     # Pins: matched by home on disk, else by id / instance id.
     for pin in cfg.profiles:
@@ -158,10 +263,13 @@ def discover_agents(cfg) -> list[Agent]:
         if target.source != "t3":
             target.source = "config"
     for a in found:
-        if not a.id:
-            a.id = a.instance_id or stable_id(a.driver, a.home)
         if not a.label:
             a.label = DRIVER_LABEL.get(a.driver, a.driver)
+    ids = dict(saved_ids)
+    for a in found:
+        ids.setdefault(_key(a.home), a.id)
+    if persist_ids and ids != saved_ids:
+        _write_profile_ids(file, ids)
     # Same id twice (e.g. two codex homes): keep the first, the rest are extra homes of that profile.
     seen: set[tuple[str, str]] = set()
     out = []
