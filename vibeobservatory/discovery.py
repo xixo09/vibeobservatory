@@ -45,6 +45,7 @@ class Agent:
     instance_id: str = ""        # T3 providerInstanceId when known
     exists: bool = False
     t3_enabled: bool | None = None  # informative: a disabled T3 instance still has history to read
+    skipped: str | None = None
 
 
 DRIVER_LABEL = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini"}
@@ -144,6 +145,64 @@ def _claude_home(home: Path) -> bool:
     return False
 
 
+def _claude_identity(home: str) -> str | None:
+    """Retain only a hash of the two installation keys, never account or credential data."""
+    file = paths.io_path(home) / ".claude.json"
+    if not _outside_secrets(file):
+        return None
+    try:
+        with file.open(encoding="utf-8") as stream:
+            data = json.load(stream, object_pairs_hook=lambda pairs: {
+                k: v for k, v in pairs if k in ("userID", "firstStartTime") and isinstance(v, (str, int, float))})
+        if not isinstance(data, dict) or not all(data.get(k) for k in ("userID", "firstStartTime")):
+            return None
+        return hashlib.sha256(json.dumps([data["userID"], data["firstStartTime"]]).encode()).hexdigest()
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def _session_ids(home: str) -> set[str]:
+    """Direct transcript filenames only; no transcript contents or subagent files."""
+    projects = paths.io_path(home) / "projects"
+    ids: set[str] = set()
+    try:
+        if _outside_secrets(projects):
+            for project in projects.iterdir():
+                if project.is_dir() and _outside_secrets(project):
+                    ids.update(p.stem for p in project.glob("*.jsonl") if p.is_file() and _outside_secrets(p))
+    except (OSError, RuntimeError):
+        pass
+    return ids
+
+
+def _skip_copies(agents: list[Agent]) -> None:
+    known: list[Agent] = []
+    identities: dict[str, str | None] = {}
+    sessions: dict[str, set[str]] = {}
+    # Explicit homes and pins are authoritative; nearby guesses must not displace them.
+    for agent in sorted(agents, key=lambda a: a.source == "detected"):
+        if agent.driver != "claude":
+            continue
+        fingerprint = _claude_identity(agent.home)
+        identities[agent.home] = fingerprint
+        if agent.source == "detected":
+            for other in known:
+                copied = bool(fingerprint and fingerprint == identities[other.home])
+                if not fingerprint:
+                    if agent.home not in sessions:
+                        sessions[agent.home] = _session_ids(agent.home)
+                    ids = sessions[agent.home]
+                    if other.home not in sessions:
+                        sessions[other.home] = _session_ids(other.home)
+                    copied = bool(ids and len(ids & sessions[other.home]) / len(ids) > 0.8)
+                if copied:
+                    agent.skipped = f"copy of {other.id}"
+                    agent.enabled = False
+                    break
+        if not agent.skipped:
+            known.append(agent)
+
+
 def _detected(known: list[Agent], cfg) -> list[Agent]:
     """One level of siblings of known Claude homes plus ~/.claude-*; never scan recursively."""
     hints = [a.home for a in known if a.driver == "claude" and a.home]
@@ -222,13 +281,13 @@ def _write_profile_ids(file: Path, ids: dict[str, str]) -> None:
                 pass  # a failed cleanup must not prevent read-only discovery
 
 
-def discover_agents(cfg, *, persist_ids: bool = True) -> list[Agent]:
+def discover_agents(cfg, *, persist_ids: bool = True, include_skipped: bool = False) -> list[Agent]:
     """Resolve homes and pins. persist_ids=False reads the registry without creating or changing it."""
     with _IDS_LOCK:
-        return _discover_agents(cfg, persist_ids=persist_ids)
+        return _discover_agents(cfg, persist_ids=persist_ids, include_skipped=include_skipped)
 
 
-def _discover_agents(cfg, *, persist_ids: bool) -> list[Agent]:
+def _discover_agents(cfg, *, persist_ids: bool, include_skipped: bool) -> list[Agent]:
     file = cfg.data_dir / "profile_ids.json"
     saved_ids = _read_profile_ids(file)
     found: list[Agent] = []
@@ -268,15 +327,19 @@ def _discover_agents(cfg, *, persist_ids: bool) -> list[Agent]:
     for a in found:
         if not a.label:
             a.label = DRIVER_LABEL.get(a.driver, a.driver)
+    _skip_copies(found)
     ids = dict(saved_ids)
     for a in found:
-        ids.setdefault(_key(a.home), a.id)
+        if not a.skipped:
+            ids.setdefault(_key(a.home), a.id)
     if persist_ids and ids != saved_ids:
         _write_profile_ids(file, ids)
     # Same id twice (e.g. two codex homes): keep the first, the rest are extra homes of that profile.
     seen: set[tuple[str, str]] = set()
     out = []
     for a in found:
+        if a.skipped and not include_skipped:
+            continue
         if (a.driver, a.id) in seen and a.driver == "claude":
             continue
         seen.add((a.driver, a.id))

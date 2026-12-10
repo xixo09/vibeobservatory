@@ -1,16 +1,23 @@
-import type { AgentThread, ProjectSummary } from './types'
+import type { AgentThread, ProjectSummary, SessionSummary } from './types'
 
 export interface FleetProject extends ProjectSummary {
   threads: AgentThread[]
+  sessions: SessionSummary[]
   rank: number
   attentionSince: string
 }
 
-export function fleetProjects(agents: AgentThread[], projects: ProjectSummary[] = []): FleetProject[] {
-  const groups = new Map<string, FleetProject>(projects.map((p) => [p.id, { ...p, threads: [], rank: 2, attentionSince: '' }]))
+/** Without harness status, recent transcript activity is only an inference. */
+export function localSessionActive(s: SessionSummary, now: number): boolean {
+  const age = now - Date.parse(s.recent?.[0]?.ts ?? s.last_at ?? '')
+  return age >= 0 && age < 20_000
+}
+
+export function fleetProjects(agents: AgentThread[], projects: ProjectSummary[] = [], outside: SessionSummary[] = [], now = Date.now()): FleetProject[] {
+  const groups = new Map<string, FleetProject>(projects.map((p) => [p.id, { ...p, threads: [], sessions: [], rank: 2, attentionSince: '' }]))
   for (const a of agents.filter((a) => !a.snoozed)) {
     const id = a.project_id ?? `legacy:${a.project}`
-    if (!groups.has(id)) groups.set(id, { id, title: a.project, last_used_at: null, open_threads: 0, pinned: false, threads: [], rank: 2, attentionSince: '' })
+    if (!groups.has(id)) groups.set(id, { id, title: a.project, last_used_at: null, open_threads: 0, pinned: false, threads: [], sessions: [], rank: 2, attentionSince: '' })
     const p = groups.get(id)!
     p.threads.push(a)
     if (a.status === 'approval' || a.status === 'error') {
@@ -19,9 +26,16 @@ export function fleetProjects(agents: AgentThread[], projects: ProjectSummary[] 
       if (!p.attentionSince || since < p.attentionSince) p.attentionSince = since
     } else if (a.status !== 'idle') p.rank = Math.min(p.rank, 1)
   }
+  for (const s of outside) {
+    const id = s.project_id ?? `local:${s.project}`
+    if (!groups.has(id)) groups.set(id, { id, title: s.project, last_used_at: s.last_at, open_threads: 0, pinned: false, threads: [], sessions: [], rank: 2, attentionSince: '' })
+    const p = groups.get(id)!
+    p.sessions.push(s)
+    if (localSessionActive(s, now)) p.rank = Math.min(p.rank, 1)
+  }
   for (const p of groups.values()) {
     p.threads.sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.thread_id.localeCompare(b.thread_id))
-    p.open_threads = p.threads.length
+    p.open_threads = p.threads.length + p.sessions.length
   }
   return [...groups.values()].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
 }

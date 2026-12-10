@@ -80,6 +80,9 @@ export interface SessionSummary {
   agent_label: string
   origin?: 'local' | 'remote' | 'unknown'
   project: string
+  project_id?: string
+  project_evidence?: 'inferred'
+  workspace?: { orchestrator: string; workspace: string | null; worktree: string | null; label: string | null; evidence: 'observed' | 'inferred' }
   display_title: string
   cwd: string | null
   scope: string | null
@@ -203,6 +206,7 @@ export interface CompactionForecast {
 }
 
 export interface AgentsResponse {
+  empty_state?: { reason: 'no_active_sessions'; sources: { id: string; label: string; detected: boolean; enabled: boolean }[] } | null
   projects?: ProjectSummary[]
   now: string
   minutes: number
@@ -212,6 +216,7 @@ export interface AgentsResponse {
 }
 
 export interface ProjectSummary {
+  local_sessions?: number
   id: string
   title: string
   last_used_at: string | null
@@ -220,6 +225,7 @@ export interface ProjectSummary {
 }
 
 export interface SettingsAgent {
+  skipped?: string | null
   id: string
   driver: 'claude' | 'codex' | 'gemini'
   home: string

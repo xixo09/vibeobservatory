@@ -135,13 +135,14 @@ function AgentsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) 
       {draft.agents.map((a) => (
         <div key={agentKey(a)} className={`setrow ${a.enabled ? '' : 'off'}`} style={{ '--c': a.color ?? providerColor(a.id) } as CSSProperties}>
           <label className="switch" title={a.enabled ? t('set.readAgent') : t('set.ignoreAgent')}>
-            <input type="checkbox" checked={a.enabled} onChange={(e) => update(agentKey(a), { enabled: e.target.checked })} />
+            <input type="checkbox" checked={a.enabled} disabled={!!a.skipped} onChange={(e) => update(agentKey(a), { enabled: e.target.checked })} />
             <span className="track"><span /></span>
           </label>
           <span className="setmain">
-            <input className="setlabel" value={a.label} maxLength={60} aria-label={t('set.nameOf', { id: a.id })}
+            <input className="setlabel" value={a.label} disabled={!!a.skipped} maxLength={60} aria-label={t('set.nameOf', { id: a.id })}
               onChange={(e) => update(agentKey(a), { label: e.target.value })} />
             <span className="sethome mono" title={a.home}>{a.home || '—'}</span>
+            {a.skipped && <span className="muted small">{t('set.copySkipped', { id: a.skipped.replace(/^copy of /, '') })}</span>}
           </span>
           <span className="setbadges">
             <span className="ptag" style={{ '--c': a.color ?? providerColor(a.id) } as CSSProperties}>{DRIVER_LABEL[a.driver]}</span>

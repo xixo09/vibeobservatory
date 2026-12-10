@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import sqlite3
@@ -23,6 +24,7 @@ from . import (
     compaction_forecast,
     fx,
     orchestrators,
+    paths,
     periods,
     pricing,
     quota,
@@ -201,6 +203,7 @@ TASK_SQL = """CASE WHEN substr(s.session_key, 1, length(s.parent_session_key) + 
 
 SUMMARY_SQL = f"""
 SELECT s.*, {ORIGIN_SQL} AS origin, th.thread_id AS t3_thread_id, th.title AS t3_title,
+       th.project_id AS t3_project_id,
        COALESCE(th.project_title, tp.project_title) AS t3_project,
        th.provider_instance AS t3_instance,
        COALESCE(n.max_context_tokens, s.max_context_tokens, th.max_context_tokens) AS eff_max_context_tokens,
@@ -234,6 +237,10 @@ def _decorate(con, row) -> dict:
     d["project"] = d.get("t3_project") or d.get("project_label") or "—"
     d["display_title"] = d.get("t3_title") or d.get("title") or ""
     d["orchestrators"] = orchestrators.session_links(con, d.get("provider"), d.get("native_id"))
+    if not d.get("t3_thread_id"):
+        _local_project(d)
+    else:
+        d["project_id"] = d.get("t3_project_id") or "t3-thread:" + d["t3_thread_id"]
     if d.get("t3_thread_id"):
         d["orchestrators"].insert(0, {"orchestrator": "t3", "context_id": d["t3_thread_id"],
                                      "evidence": "observed", "relation": "associated", "source": "t3_native",
@@ -250,6 +257,32 @@ def _decorate(con, row) -> dict:
             d["link_kind"] = "delegated"
     d.pop("source_file", None)
     return d
+
+
+def _local_project(session: dict) -> None:
+    """Derived project plus the strongest workspace evidence; never invent a T3 thread."""
+    base = session.get("project_label") or paths.basename(session.get("cwd") or "") or "—"
+    context = next((c for c in session["orchestrators"] if c.get("worktree") or c.get("workspace") or c.get("label")), None)
+    identity = [paths.canonical(session.get("cwd") or "") or session.get("project_label") or ""]
+    title = base
+    if context:
+        identity += [context["orchestrator"], context.get("worktree") or context.get("workspace") or context["context_id"]]
+        place = context.get("label") or paths.basename(context.get("worktree") or "") or context.get("workspace")
+        title = f"{base} · {orchestrators.LABELS[context['orchestrator']]} · {place}"
+        session["workspace"] = {k: context.get(k) for k in ("orchestrator", "workspace", "worktree", "label", "evidence")}
+    session["project"] = title
+    session["project_id"] = "local:" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
+    session["project_evidence"] = "inferred"
+
+
+def _fleet_sources() -> list[dict]:
+    """Small metadata-only view: an empty configured directory is not an installed harness."""
+    markers = {"t3": ("settings.json", "statev2.sqlite"),
+               "orca": ("agent-session-domain.db", "agent-hooks/agent-identities.db", "agent-hooks/last-status.db"),
+               "herdr": ("session.json",)}
+    return [{"id": name, "label": orchestrators.LABELS[name],
+             "detected": any((orchestrators.data_path(CONFIG, name) / f).is_file() for f in markers[name]),
+             "enabled": orchestrators.enabled(CONFIG, name)} for name in orchestrators.NAMES]
 
 
 def _events(con, key: str, limit: int, newest: bool = True) -> list[dict]:
@@ -701,8 +734,21 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
         if k in by_key:
             notice = compaction.notice(None, compact_events.get(k), now)
             outside_out.append({**by_key[k], "compaction": notice, "compaction_forecast": forecast_of(by_key[k], notice)})
+    local_projects: dict[str, dict] = {}
+    project_by_id = {p["id"]: p for p in projects}
+    for session in outside_out:
+        pid = session["project_id"]
+        project = project_by_id.get(pid)
+        if project is None:
+            project = local_projects.setdefault(pid, {"id": pid, "title": session["project"], "pinned": False,
+                                                      "last_used_at": None, "open_threads": 0,
+                                                      "evidence": "inferred", "source": "local"})
+        project["local_sessions"] = project.get("local_sessions", 0) + 1
+        project["last_used_at"] = max(project["last_used_at"] or "", session.get("last_at") or "") or None
+    projects.extend(local_projects.values())
+    empty_state = {"reason": "no_active_sessions", "sources": _fleet_sources()} if not out and not outside_out else None
     return {"now": now_iso, "minutes": minutes, "today": today, "agents": out, "projects": projects,
-            "outside": outside_out}
+            "outside": outside_out, "empty_state": empty_state}
 
 
 @app.get("/api/agents")

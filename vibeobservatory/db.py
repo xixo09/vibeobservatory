@@ -170,6 +170,8 @@ CREATE TABLE IF NOT EXISTS local_sessions (
     profile TEXT,
     host TEXT,
     entrypoint TEXT,
+    source TEXT NOT NULL DEFAULT 'sessions',
+    evidence TEXT NOT NULL DEFAULT 'observed',
     first_seen TEXT,
     last_seen TEXT
 );
@@ -205,6 +207,10 @@ def connect(path: Path, readonly: bool = False) -> sqlite3.Connection:
 
 # Columns added after the first release; applied with ALTER TABLE on existing databases.
 MIGRATIONS = {
+    "local_sessions": {
+        "source": "TEXT NOT NULL DEFAULT 'sessions'",
+        "evidence": "TEXT NOT NULL DEFAULT 'observed'",
+    },
     "events": {
         "result_at": "TEXT",           # time of the matching tool_result (observed end of the call)
     },
