@@ -44,7 +44,10 @@ export function ThemeSwitch() {
   return (
     <div className="theme-switch" ref={container}
       onBlur={(event) => {
-        if (!container.current?.contains(event.relatedTarget) && !menu.current?.contains(event.relatedTarget)) setOpen(false)
+        // Only a known focus target outside closes it. A null target (focus moved by the browser, an extension or
+        // another window) left the menu closing as it opened in some Edge setups; outside clicks still close it.
+        const next = event.relatedTarget
+        if (next && !container.current?.contains(next) && !menu.current?.contains(next)) setOpen(false)
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
