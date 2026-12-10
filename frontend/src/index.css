@@ -1143,21 +1143,20 @@ tr.hfresh td { animation: hfresh 2.4s ease-out; }
 }
 .topbar { flex-wrap: wrap; }
 .theme-menu fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.theme-menu fieldset + fieldset { margin-top: 16px; }
 .theme-menu legend { margin-bottom: 8px; padding: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
-.theme-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.theme-accents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.theme-palettes { display: grid; gap: 5px; }
 .theme-menu label { position: relative; display: flex; min-width: 0; cursor: pointer; }
 .theme-menu input { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; margin: 0; }
 .theme-menu label > span {
-  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 7px 5px;
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 9px;
   border: 1px solid var(--line-2); border-radius: var(--r-sm); color: var(--text-2); font-size: 12px;
 }
 .theme-menu label:hover > span { background: var(--glass-2); }
 .theme-menu input:checked + span { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
 .theme-menu input:focus-visible + span, .theme-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.theme-accents label > span { justify-content: flex-start; }
-.theme-accents i { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); color: var(--on-accent); }
+.theme-swatch { display: block; position: relative; flex: none; width: 32px; height: 22px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--swatch-bg); }
+.theme-swatch::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 12px; height: 6px; border-radius: 2px; background: var(--swatch-accent); }
+.theme-swatch[data-palette-swatch="system"] { background: linear-gradient(90deg, #0a0c16 50%, #f4f6fc 50%); }
 :root[data-theme="light"] .qleft { background: color-mix(in srgb, var(--c) var(--data-fill), var(--white)); }
 :root[data-theme="light"] .aavatar { background: color-mix(in srgb, var(--c) 30%, var(--white)); }
 :root[data-theme="light"] .brand-mark { filter: drop-shadow(0 1px 1px var(--line-2)); }

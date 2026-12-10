@@ -1,4 +1,4 @@
-/* All interface and data colors live here. Default dark values preserve the original palette. */
+/* Closed palettes, darkest to lightest. Midnight and Daylight preserve the original defaults. */
 :root {
   --bg: #0a0c16;
   --bg-2: #0e1120;
@@ -27,7 +27,7 @@
   --data-folder: #2dd4bf;
   --data-config: #a3a3a3;
   --data-user: #e2e8f0;
-  --data-other: #64748b;
+  --data-other: #a0aec4;
   --data-secrets: #facc15;
   --data-memory: #a3e635;
   --data-hook: #e879f9;
@@ -39,7 +39,7 @@
   --data-error: #f87171;
   --data-error-text: #fca5a5;
   --data-success: #5eead4;
-  --data-idle: #7e84a8;
+  --data-idle: #a0a7c7;
   --data-compact: #93c5fd;
   --data-context: #8b8cf8;
   --data-chart-label: #8f95b8;
@@ -51,7 +51,7 @@
   --data-violet: #818cf8;
   --data-purple: #c084fc;
   --data-rose: #fb7185;
-  --data-palette: #475569;
+  --data-palette: #a0aec4;
   --muted: var(--data-idle);
   --white: #ffffff;
   --on-accent: #0a0c16;
@@ -187,42 +187,42 @@
   --control-hover: #dce3f4;
   --error-bg: #fcebed;
   --warning-bg: #faf0d9;
-  --data-internet: #08769c;
-  --data-vault: #7543b5;
-  --data-project: #19794d;
-  --data-instructions: #875b0b;
-  --data-state: #ad4d0b;
-  --data-mcp: #b52d76;
-  --data-agent: #345fc2;
-  --data-shell: #53627a;
-  --data-folder: #087b6d;
-  --data-config: #626262;
-  --data-user: #475569;
-  --data-other: #576579;
-  --data-secrets: #806700;
-  --data-memory: #527800;
-  --data-hook: #a42bb2;
-  --data-skill: #a34828;
-  --data-claude: #2563bb;
-  --data-codex: #087d56;
-  --data-gemini: #7544c1;
-  --data-warning: #896100;
-  --data-error: #c13434;
-  --data-error-text: #b52b35;
-  --data-success: #087d6d;
-  --data-idle: #646b87;
-  --data-compact: #2c64ac;
-  --data-context: #5a50c4;
-  --data-chart-label: #626a84;
-  --data-range: #7352bd;
-  --data-gray: #626d7c;
-  --data-lime: #197b39;
-  --data-cyan: #087b91;
-  --data-sky: #0875a5;
-  --data-violet: #5556bd;
-  --data-purple: #8a38b8;
-  --data-rose: #ba3452;
-  --data-palette: #475569;
+  --data-internet: #066282;
+  --data-vault: #623898;
+  --data-project: #156640;
+  --data-instructions: #714c09;
+  --data-state: #914109;
+  --data-mcp: #982663;
+  --data-agent: #2c50a3;
+  --data-shell: #465266;
+  --data-folder: #06675c;
+  --data-config: #525252;
+  --data-user: #3c4758;
+  --data-other: #495566;
+  --data-secrets: #6b5600;
+  --data-memory: #456500;
+  --data-hook: #8a2495;
+  --data-skill: #893c22;
+  --data-claude: #1f539d;
+  --data-codex: #076948;
+  --data-gemini: #6239a2;
+  --data-warning: #735200;
+  --data-error: #a22c2c;
+  --data-error-text: #98242d;
+  --data-success: #07695c;
+  --data-idle: #545a71;
+  --data-compact: #255491;
+  --data-context: #4c43a5;
+  --data-chart-label: #52596f;
+  --data-range: #61459f;
+  --data-gray: #525c68;
+  --data-lime: #156730;
+  --data-cyan: #06677a;
+  --data-sky: #06628b;
+  --data-violet: #47489f;
+  --data-purple: #742f9b;
+  --data-rose: #9c2c45;
+  --data-palette: #3c4758;
   --on-accent: #ffffff;
   --on-success: #ffffff;
   --data-fill: 30%;
@@ -240,26 +240,192 @@
   --agent-start-rgb: 255 255 255;
   --agent-end-rgb: 235 241 252;
   --inset-rgb: 236 240 250;
-  --success-rgb: 8 125 109;
-  --instructions-rgb: 135 91 11;
-  --error-rgb: 193 52 52;
-  --compact-rgb: 44 100 172;
-  --mcp-rgb: 181 45 118;
-  --warning-rgb: 137 97 0;
+  --success-rgb: 7 105 92;
+  --instructions-rgb: 113 76 9;
+  --error-rgb: 162 44 44;
+  --compact-rgb: 37 84 145;
+  --mcp-rgb: 152 38 99;
+  --warning-rgb: 115 82 0;
   color-scheme: light;
 }
 
-:root[data-accent="indigo"], [data-swatch="indigo"] { --accent-rgb: 139 140 248; }
-:root[data-theme="light"][data-accent="indigo"], :root[data-theme="light"] [data-swatch="indigo"] { --accent-rgb: 86 74 192; }
-:root[data-accent="teal"], [data-swatch="teal"] { --accent-rgb: 94 234 212; }
-:root[data-theme="light"][data-accent="teal"], :root[data-theme="light"] [data-swatch="teal"] { --accent-rgb: 15 104 96; }
-:root[data-accent="blue"], [data-swatch="blue"] { --accent-rgb: 96 165 250; }
-:root[data-theme="light"][data-accent="blue"], :root[data-theme="light"] [data-swatch="blue"] { --accent-rgb: 29 78 216; }
-:root[data-accent="green"], [data-swatch="green"] { --accent-rgb: 134 217 147; }
-:root[data-theme="light"][data-accent="green"], :root[data-theme="light"] [data-swatch="green"] { --accent-rgb: 22 101 52; }
-:root[data-accent="amber"], [data-swatch="amber"] { --accent-rgb: 242 196 109; }
-:root[data-theme="light"][data-accent="amber"], :root[data-theme="light"] [data-swatch="amber"] { --accent-rgb: 133 77 14; }
-:root[data-accent="rose"], [data-swatch="rose"] { --accent-rgb: 244 114 182; }
-:root[data-theme="light"][data-accent="rose"], :root[data-theme="light"] [data-swatch="rose"] { --accent-rgb: 163 32 98; }
+:root[data-palette="graphite"] {
+  --bg: #15191b;
+  --bg-2: #191f22;
+  --panel: #1e2629;
+  --panel-2: #263136;
+  --text: #edf5f3;
+  --text-2: #bdceca;
+  --accent-rgb: 94 234 212;
+  --on-accent: #102521;
+  --lane-head: #182023;
+  --compact-bg: #1c3038;
+  --node-bg: #202a2d;
+  --lane-selected: #223b3b;
+  --node-tint: #253237;
+  --control-hover: #2b3a3f;
+  --error-bg: #341f23;
+  --warning-bg: #342d1e;
+  --line-rgb: 159 195 187;
+  --spent-rgb: 157 177 171;
+  --glass-rgb: 214 245 235;
+  --shadow-rgb: 2 12 11;
+  --overlay-rgb: 5 13 14;
+  --side-start-rgb: 38 49 54;
+  --side-end-rgb: 25 31 34;
+  --panel-start-rgb: 40 52 56;
+  --panel-end-rgb: 30 38 41;
+  --agent-start-rgb: 43 58 63;
+  --agent-end-rgb: 32 42 45;
+  --inset-rgb: 15 23 25;
+  --data-idle: #adbebc;
+  --data-context: #b7adff;
+  --data-chart-label: #b2c5c2;
+  --data-violet: #9aabff;
+}
 
-[data-swatch] { --swatch: rgb(var(--accent-rgb)); }
+:root[data-palette="night"] {
+  --bg: #19253c;
+  --bg-2: #1d2c46;
+  --panel: #23324f;
+  --panel-2: #2b3b59;
+  --text: #eef4ff;
+  --text-2: #c4d2ec;
+  --accent-rgb: 155 197 255;
+  --on-accent: #14213b;
+  --lane-head: #1a2841;
+  --compact-bg: #243f5c;
+  --node-bg: #243653;
+  --lane-selected: #2d4366;
+  --node-tint: #2b3c58;
+  --control-hover: #334664;
+  --error-bg: #402b3c;
+  --warning-bg: #3d392b;
+  --line-rgb: 156 185 231;
+  --spent-rgb: 159 177 210;
+  --glass-rgb: 211 229 255;
+  --shadow-rgb: 6 15 33;
+  --overlay-rgb: 10 20 40;
+  --side-start-rgb: 43 59 89;
+  --side-end-rgb: 29 44 70;
+  --panel-start-rgb: 45 63 94;
+  --panel-end-rgb: 35 50 79;
+  --agent-start-rgb: 51 70 100;
+  --agent-end-rgb: 36 54 83;
+  --inset-rgb: 18 31 53;
+}
+
+:root[data-palette="slate"] {
+  --bg: #323c4b;
+  --bg-2: #364252;
+  --panel: #3a4658;
+  --panel-2: #414e61;
+  --text: #faf8f3;
+  --text-2: #e0dfd9;
+  --accent-rgb: 255 223 154;
+  --on-accent: #302612;
+  --lane-head: #343f4f;
+  --compact-bg: #35485b;
+  --node-bg: #3c4859;
+  --lane-selected: #47515e;
+  --node-tint: #414d5e;
+  --control-hover: #495566;
+  --error-bg: #513e46;
+  --warning-bg: #4a4638;
+  --line-rgb: 216 210 193;
+  --spent-rgb: 199 199 189;
+  --glass-rgb: 255 242 210;
+  --shadow-rgb: 15 23 35;
+  --overlay-rgb: 20 28 40;
+  --side-start-rgb: 65 78 97;
+  --side-end-rgb: 54 66 82;
+  --panel-start-rgb: 67 79 96;
+  --panel-end-rgb: 58 70 88;
+  --agent-start-rgb: 73 85 102;
+  --agent-end-rgb: 60 72 89;
+  --inset-rgb: 39 49 63;
+}
+
+/* Pastel data remain distinct and legible on the brighter dark surfaces. */
+:root[data-palette="night"], :root[data-palette="slate"] {
+  --data-internet: #9adeff;
+  --data-vault: #d3baff;
+  --data-project: #9aebbe;
+  --data-instructions: #ffe09c;
+  --data-state: #ffc098;
+  --data-mcp: #ffb8df;
+  --data-agent: #b9d1ff;
+  --data-shell: #c4d2e7;
+  --data-folder: #9deee0;
+  --data-config: #d6d6d6;
+  --data-user: #f0f3f8;
+  --data-other: #c4cfdf;
+  --data-secrets: #ffe999;
+  --data-memory: #d2f3a5;
+  --data-hook: #f6c0ff;
+  --data-skill: #ffc8b4;
+  --data-claude: #b2d1ff;
+  --data-codex: #9debcf;
+  --data-gemini: #d5c6ff;
+  --data-warning: #ffe09c;
+  --data-error: #ffbdbd;
+  --data-error-text: #ffd2d2;
+  --data-success: #a0efe1;
+  --data-idle: #c5cedd;
+  --data-compact: #bddcff;
+  --data-context: #cec6ff;
+  --data-chart-label: #c8d1df;
+  --data-range: #e0ceff;
+  --data-gray: #d0d6df;
+  --data-lime: #b6efc4;
+  --data-cyan: #9eeaf5;
+  --data-sky: #a8e1ff;
+  --data-violet: #ced0ff;
+  --data-purple: #e4c0ff;
+  --data-rose: #ffc2ce;
+  --data-palette: #c4cfdf;
+  --success-rgb: 160 239 225;
+  --instructions-rgb: 255 224 156;
+  --error-rgb: 255 189 189;
+  --warning-rgb: 255 224 156;
+  --compact-rgb: 189 220 255;
+  --mcp-rgb: 255 184 223;
+}
+
+:root[data-palette="sand"] {
+  --bg: #f1e8d5;
+  --bg-2: #eae0ca;
+  --panel: #fff8e9;
+  --panel-2: #e8dfcb;
+  --text: #302e25;
+  --text-2: #585645;
+  --accent-rgb: 43 100 66;
+  --lane-head: #e8dfcb;
+  --compact-bg: #e3e8da;
+  --node-bg: #f9f1df;
+  --lane-selected: #dce5d2;
+  --node-tint: #eee8d7;
+  --control-hover: #ddd6c2;
+  --error-bg: #f4dfd8;
+  --warning-bg: #f5e5bb;
+  --line-rgb: 104 95 69;
+  --spent-rgb: 125 119 97;
+  --glass-rgb: 94 80 38;
+  --shadow-rgb: 92 77 43;
+  --overlay-rgb: 190 179 146;
+  --side-start-rgb: 255 248 233;
+  --side-end-rgb: 234 224 202;
+  --panel-start-rgb: 255 248 233;
+  --panel-end-rgb: 244 235 215;
+  --agent-start-rgb: 255 248 233;
+  --agent-end-rgb: 234 229 209;
+  --inset-rgb: 229 218 192;
+}
+
+[data-palette-swatch="midnight"] { --swatch-bg: #0a0c16; --swatch-accent: #8b8cf8; }
+[data-palette-swatch="graphite"] { --swatch-bg: #15191b; --swatch-accent: #5eead4; }
+[data-palette-swatch="night"] { --swatch-bg: #19253c; --swatch-accent: #9bc5ff; }
+[data-palette-swatch="slate"] { --swatch-bg: #323c4b; --swatch-accent: #ffdf9a; }
+[data-palette-swatch="sand"] { --swatch-bg: #f1e8d5; --swatch-accent: #2b6442; }
+[data-palette-swatch="daylight"] { --swatch-bg: #f4f6fc; --swatch-accent: #564ac0; }
+[data-palette-swatch="system"] { --swatch-accent: #8b8cf8; }
