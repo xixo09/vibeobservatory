@@ -33,6 +33,8 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from . import paths
+
 log = logging.getLogger("observatory.sqlite_reader")
 
 MIN_COPY_INTERVAL = 60.0    # seconds between two snapshot copies of a changing source
@@ -71,11 +73,7 @@ def is_unc(path: str | os.PathLike) -> bool:
 def sqlite_uri(path: str | os.PathLike, **params: str | int) -> str:
     """`file:` URI for sqlite3.connect(uri=True) with the path percent-encoded, so `#`, `?`, `%` and spaces in folder
     names are part of the path instead of starting the query, the fragment or an escape."""
-    p = str(path)
-    if p.startswith(("\\\\?\\", "//?/")):  # Win32 long-path prefix: SQLite takes the plain path
-        p = p[4:]
-        if p.upper().startswith("UNC\\"):
-            p = "\\\\" + p[4:]
+    p = paths.strip_long(path)  # Win32 long-path prefix: SQLite takes the plain path
     if not is_unc(p):
         p = os.path.abspath(p)
     s = p.replace("\\", "/") if os.name == "nt" or is_unc(p) else p

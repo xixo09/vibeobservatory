@@ -30,7 +30,7 @@ def discover() -> list[tuple[str, str]]:
             for f in fn:
                 if f.endswith(".jsonl"):
                     p = os.path.join(dp, f)
-                    out.append((profile, p[4:] if p.startswith("\\\\?\\") else p))
+                    out.append((profile, paths.strip_long(p)))
     return out
 
 
