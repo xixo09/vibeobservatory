@@ -85,6 +85,7 @@ export interface SessionSummary {
   scope: string | null
   model: string | null
   entrypoint: string | null
+  orchestrators?: OrchestratorLink[]
   started_at: string | null
   last_at: string | null
   responses: number
@@ -224,7 +225,7 @@ export interface SettingsAgent {
   home: string
   label: string
   color: string | null
-  source: 'config' | 't3' | 'standalone' | 'env'
+  source: 'config' | 't3' | 'orca' | 'standalone' | 'env' | 'detected'
   enabled: boolean
   exists: boolean
   t3_enabled: boolean | null
@@ -238,9 +239,27 @@ export interface SettingsScope {
   name: string
 }
 
+export type OrchestratorId = 't3' | 'orca' | 'herdr'
+export interface OrchestratorLink {
+  orchestrator: OrchestratorId
+  context_id: string
+  relation: 'created' | 'resumed' | 'associated'
+  evidence: 'observed' | 'inferred'
+  worktree?: string | null
+  pane?: string | null
+  workspace?: string | null
+  label?: string | null
+}
+export interface OrchestratorSettings {
+  mode: 'auto' | 'manual'
+  enabled: OrchestratorId[]
+  available: { id: OrchestratorId; label: string; path: string; detected: boolean; enabled: boolean }[]
+}
+
 export interface SettingsView {
   config_file: boolean
   agents: SettingsAgent[]
+  orchestrators: OrchestratorSettings
   vault_roots: string[]
   vault_hints: string[]
   secrets_visible: boolean
@@ -251,6 +270,7 @@ export interface SettingsView {
 }
 
 export interface SettingsUpdate {
+  orchestrators?: Pick<OrchestratorSettings, 'mode' | 'enabled'>
   agents?: Pick<SettingsAgent, 'id' | 'driver' | 'home' | 'label' | 'enabled'>[]
   vault_roots?: string[]
   secrets_visible?: boolean

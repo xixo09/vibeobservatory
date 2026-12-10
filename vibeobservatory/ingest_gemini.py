@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import classify as C
 from .config import CONFIG
+from .orchestrators import enabled
 from .resources import command_resource_detail
 from .sqlite_reader import SqliteSource
 from .store import Store
@@ -35,7 +36,7 @@ def _antigravity_roots() -> list[tuple[str, Path]]:
     """(entrypoint, app_data_dir) in priority order: T3 Antigravity ACP first, then standalone & CLI."""
     roots: list[tuple[str, Path]] = []
     t3_root = CONFIG.t3_antigravity_root
-    if t3_root.is_dir():
+    if enabled(CONFIG, "t3") and t3_root.is_dir():
         try:
             for child in sorted(t3_root.iterdir()):
                 acp = child / "antigravity-acp"

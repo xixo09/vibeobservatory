@@ -141,6 +141,20 @@ Homes configured as provider instances in T3 Code are discovered automatically. 
 
 Keep each `id` unchanged once history has been imported; it is stored with every session. The first `serve` (or `vibeobservatory import`) reads the whole existing history, which can take a few minutes with large histories.
 
+**Choose orchestrators in Settings.** The **Orchestrators (harnesses)** section offers automatic detection or a manual selection of T3 Code, Orca and Herdr. Automatic mode checks whether their data folders exist. Manual mode reads only the selected harnesses; saved attribution history is retained. The agent switches separately control transcript reading, including standalone CLIs. Existing `discovery.t3` preferences still limit discovery of agent homes from T3.
+
+```json
+{
+  "orchestrators": { "mode": "manual", "enabled": ["orca", "herdr"] }
+}
+```
+
+Orca defaults to `%APPDATA%\orca` on Windows, `~/Library/Application Support/orca` on macOS, and `${XDG_CONFIG_HOME:-~/.config}/orca` on Linux. `ORCA_USER_DATA_PATH` overrides its default. Herdr defaults to `%APPDATA%\herdr` on Windows and `${XDG_CONFIG_HOME:-~/.config}/herdr` elsewhere. Optional `orca_dir` and `herdr_dir` keys in `config.json` override these paths; `t3_dir` keeps its existing meaning. Detection covers the current OS; point these keys at mounted folders to read another installation.
+
+Attribution uses provider + native session id from Orca's metadata databases or Herdr v3 `session.json`. Explicit Orca account homes are also discovered. Each session exposes an `orchestrators` list in the API, with context, source, relation and `observed`/`inferred` evidence. The history and session detail show harness badges. Folder and time matching is used only within 120 seconds and with a unique session and pane candidate; it never proves local execution. Orca transcript entrypoints also establish observed attribution without an installed Orca, but only local disk metadata proves execution on this machine for Claude.
+
+The readers never contact the harness servers, install hooks or launch agents. Orca databases are read through temporary SQLite snapshots in Observatory's own data directory; the copies are removed after the metadata query. Only selected metadata is cached. `orca-runtime.json`, environment values, terminal text and prompts are not read by these integrations. Herdr socket polling and Windows named pipes are not implemented.
+
 **Run it in the background.** `pythonw.exe` from the tool's environment runs the server without any window. Warnings and errors still go to `server.log`:
 
 ```powershell

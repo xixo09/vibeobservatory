@@ -4,6 +4,7 @@
   "_comment": "Copy to <data dir>/config.json. Every key is optional; agent homes are auto-discovered (T3 settings.json, ~/.claude, CODEX_HOME, ~/.codex, ~/.gemini/antigravity). Paths are written as the agents see them (agent space).",
 
   "discovery": { "t3": true, "standalone": true, "env": true },
+  "orchestrators": { "mode": "auto", "enabled": ["t3", "orca", "herdr"] },
 
   "profiles": [
     {

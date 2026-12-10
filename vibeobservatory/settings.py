@@ -18,10 +18,11 @@ import sys
 import threading
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from . import fx, paths
+from . import fx, orchestrators, paths
 from .config import SCHEMA_VERSION, Config, load_config
 from .discovery import discover_agents
 from .security import access_token
@@ -118,6 +119,11 @@ class FxIn(BaseModel):
     auto_update: bool | None = None
 
 
+class OrchestratorsIn(BaseModel):
+    mode: Literal["auto", "manual"] = "auto"
+    enabled: list[Literal["t3", "orca", "herdr"]] = Field(default_factory=lambda: list(orchestrators.NAMES), max_length=3)
+
+
 class SettingsIn(BaseModel):
     """PUT /api/settings body. Omitted fields keep their current value; {} only creates the file."""
     agents: list[AgentPin] | None = Field(default=None, max_length=50)
@@ -125,6 +131,7 @@ class SettingsIn(BaseModel):
     secrets_visible: bool | None = None
     scopes: list[ScopeIn] | None = Field(default=None, max_length=MAX_SCOPES)
     fx: FxIn | None = None
+    orchestrators: OrchestratorsIn | None = None
 
     @field_validator("scopes")
     @classmethod
@@ -181,7 +188,7 @@ def view(cfg: Config) -> dict:
             "vault_hints": [p for p in obsidian_vaults() if p not in cfg.vault_roots],
             "secrets_visible": bool(cfg.secrets_visible),
             "scopes": [{"root": s.root, "kind": s.kind, "label_mode": s.label_mode, "name": s.name} for s in cfg.scopes],
-            "auth": bool(access_token()), "fx": fx_view(cfg)}
+            "auth": bool(access_token()), "fx": fx_view(cfg), "orchestrators": orchestrators.view(cfg)}
 
 
 def fx_view(cfg: Config) -> dict:
@@ -204,6 +211,8 @@ def merge(data: dict, body: SettingsIn, scopes: dict[str, str] | None = None) ->
     """New config.json document: the old one with the edited keys replaced. Agent pins are matched by id."""
     out = dict(data)
     out.setdefault("schema_version", SCHEMA_VERSION)
+    if body.orchestrators is not None:
+        out["orchestrators"] = body.orchestrators.model_dump()
     if body.vault_roots is not None:
         out["vault_roots"] = body.vault_roots
     if body.secrets_visible is not None:

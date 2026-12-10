@@ -6,7 +6,7 @@ import threading
 import time
 from typing import Callable
 
-from . import config, ingest_claude, ingest_codex, ingest_gemini, ingest_t3, local_registry
+from . import config, ingest_claude, ingest_codex, ingest_gemini, ingest_herdr, ingest_orca, ingest_t3, local_registry
 from .config import CONFIG
 from .db import init_db
 from .store import Store
@@ -75,6 +75,13 @@ class Collector:
             self.status["t3"] = {"error": str(exc)[:200]}
             log.exception("t3 refresh failed")
         self._last_t3 = time.monotonic()
+        for name, module in (("orca", ingest_orca), ("herdr", ingest_herdr)):
+            try:
+                self.status[name] = module.refresh(self.con)
+            except Exception as exc:
+                self.status[name] = {"error": type(exc).__name__}
+                log.warning("%s refresh failed: %s", name, type(exc).__name__)
+        ingest_orca.refresh_entrypoints(self.con)
 
     def refresh_local(self) -> None:
         try:
@@ -154,6 +161,8 @@ class Collector:
             self.store.refresh_stats(touched)
         self.con.commit()
         self._seed_hot_files()
+        # Native ids and entrypoints become available only after the transcripts were imported.
+        self.refresh_t3()
         self._mark_running_t3_hot(time.monotonic())
         self._last_cold = time.monotonic()
         self.status["files_hot"] = len(self._hot_until)

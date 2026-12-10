@@ -135,6 +135,35 @@ CREATE TABLE IF NOT EXISTS t3_subagents (
 );
 CREATE INDEX IF NOT EXISTS idx_t3_subagents_task ON t3_subagents(native_task_id);
 
+-- Orchestrator (harness) contexts read from Orca / Herdr metadata, and their observed or inferred links to sessions.
+CREATE TABLE IF NOT EXISTS orchestrator_contexts (
+    orchestrator TEXT NOT NULL,
+    context_id TEXT NOT NULL,
+    workspace TEXT,
+    worktree TEXT,
+    cwd TEXT,
+    pane TEXT,
+    agent TEXT,
+    state TEXT,
+    state_at TEXT,
+    label TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (orchestrator, context_id)
+);
+CREATE TABLE IF NOT EXISTS session_orchestrator_links (
+    orchestrator TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    native_id TEXT NOT NULL,
+    context_id TEXT NOT NULL,
+    relation TEXT NOT NULL CHECK (relation IN ('created','resumed','associated')),
+    evidence TEXT NOT NULL CHECK (evidence IN ('observed','inferred')),
+    source TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    local INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (orchestrator, provider, native_id, context_id, source)
+);
+CREATE INDEX IF NOT EXISTS ix_orchestrator_links_native ON session_orchestrator_links(provider,native_id,evidence,local);
+
 -- Claude sessions seen running on this machine (profile sessions/*.json registry, which file sync tools do not carry).
 CREATE TABLE IF NOT EXISTS local_sessions (
     native_id TEXT PRIMARY KEY,

@@ -129,6 +129,10 @@ class Config:
     discover_standalone: bool = True
     discover_env: bool = True
     discover_detected: bool = True
+    orchestrators_mode: str = "auto"
+    orchestrators_enabled: list[str] = field(default_factory=lambda: ["t3", "orca", "herdr"])
+    orca_dir: Path | None = None
+    herdr_dir: Path | None = None
     # Resolved agent homes (computed by resolve_agents(); kept as plain attributes so tests can patch them).
     claude_profiles: dict[str, Path] = field(default_factory=dict)   # id -> home on disk (I/O space)
     agent_homes: list[str] = field(default_factory=list)              # every agent home in agent space
@@ -232,6 +236,15 @@ def _apply(cfg: Config, data: dict) -> None:
         cfg.antigravity_homes = {}
     cfg.discover_env = bool(disc.get("env", cfg.discover_env))
     cfg.discover_detected = bool(disc.get("detected", cfg.discover_detected))
+    harnesses = data.get("orchestrators") or {}
+    if isinstance(harnesses, dict):
+        cfg.orchestrators_mode = "manual" if harnesses.get("mode") == "manual" else "auto"
+        enabled = harnesses.get("enabled")
+        if isinstance(enabled, list):
+            cfg.orchestrators_enabled = [n for n in ("t3", "orca", "herdr") if n in enabled]
+    for name in ("orca_dir", "herdr_dir"):
+        if data.get(name):
+            setattr(cfg, name, Path(os.path.expandvars(str(data[name]))).expanduser())
     scopes = [Scope(**{k: v for k, v in s.items() if k in Scope.__dataclass_fields__})
               for s in data.get("scopes") or [] if isinstance(s, dict) and s.get("root")]
     # Pre-schema keys: client_roots / private_roots.
@@ -306,7 +319,8 @@ def load_config(data_dir: str | os.PathLike | None = None, *, discover: bool = T
         except (OSError, ValueError, TypeError) as exc:
             log.error("config.json ignored: %s", exc)
     explicit_t3 = bool(os.environ.get("OBSERVATORY_T3_DIR")) or bool(cfg.loaded_from and _file_sets_t3_dir(f))
-    if discover and cfg.discover_t3 and not explicit_t3 and not cfg.t3_db.is_file():
+    t3_selected = cfg.orchestrators_mode == "auto" or "t3" in cfg.orchestrators_enabled
+    if discover and cfg.discover_t3 and t3_selected and not explicit_t3 and not cfg.t3_db.is_file():
         _use_detected_t3(cfg)
     if discover:
         resolve_agents(cfg)

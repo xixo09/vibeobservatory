@@ -7,15 +7,16 @@ import { fmtDecimal, t, tn, useLang } from '../i18n'
 import { Icon } from '../icons'
 import { BrandMark } from './Brand'
 import { go } from '../route'
-import type { SettingsAgent, SettingsFx, SettingsScope, SettingsUpdate, SettingsView as View } from '../types'
+import type { OrchestratorSettings, SettingsAgent, SettingsFx, SettingsScope, SettingsUpdate, SettingsView as View } from '../types'
 import { Panel } from './FleetView'
 import { LangSwitch } from './LangSwitch'
 
-const SOURCE_LABEL: Record<Exclude<SettingsAgent['source'], 'env'>, string> = { t3: 'T3 Code', standalone: 'CLI', config: 'config.json' }
+const SOURCE_LABEL: Record<Exclude<SettingsAgent['source'], 'env' | 'detected'>, string> = { t3: 'T3 Code', orca: 'Orca', standalone: 'CLI', config: 'config.json' }
 const DRIVER_LABEL: Record<SettingsAgent['driver'], string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
 
 interface Draft {
   agents: SettingsAgent[]
+  orchestrators: OrchestratorSettings
   vault_roots: string[]
   secrets_visible: boolean
   scopes: SettingsScope[]
@@ -35,6 +36,7 @@ const rateInput = (n: number | null | undefined): string => (n == null ? '' : St
 const draftOf = (v: View): Draft => ({
   agents: v.agents.map((a) => ({ ...a })), vault_roots: [...v.vault_roots], secrets_visible: v.secrets_visible,
   scopes: (v.scopes ?? []).map((s) => ({ ...s })),
+  orchestrators: { ...v.orchestrators, enabled: [...v.orchestrators.enabled] },
   fx_rate: rateInput(v.fx?.manual), fx_auto: !!v.fx?.auto_update,
 })
 
@@ -47,6 +49,9 @@ const agentKey = (a: SettingsAgent): string => `${a.id}\0${a.home}`
 /** Only what changed, so untouched agents are never pinned into config.json. */
 function diff(v: View, d: Draft): SettingsUpdate {
   const out: SettingsUpdate = {}
+  if (v.orchestrators.mode !== d.orchestrators.mode || JSON.stringify(v.orchestrators.enabled) !== JSON.stringify(d.orchestrators.enabled)) {
+    out.orchestrators = { mode: d.orchestrators.mode, enabled: d.orchestrators.enabled }
+  }
   const changed = d.agents.filter((a) => {
     const o = v.agents.find((x) => agentKey(x) === agentKey(a))
     return !o || o.label !== a.label || o.enabled !== a.enabled
@@ -97,6 +102,30 @@ function useSettings() {
   return { view, draft, setDraft, error: errorText, saving, changes, dirty: Object.keys(changes).length > 0, save }
 }
 
+function OrchestratorsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) => void }) {
+  const o = draft.orchestrators
+  const manual = o.mode === 'manual'
+  return <>
+    <p className="muted small">{t('harness.help')}</p>
+    <select value={o.mode} aria-label={t('harness.mode')} onChange={(e) => setDraft({ ...draft, orchestrators: { ...o, mode: e.target.value as OrchestratorSettings['mode'] } })}>
+      <option value="auto">{t('harness.auto')}</option>
+      <option value="manual">{t('harness.manual')}</option>
+    </select>
+    <div className="setlist">
+      {o.available.map((h) => <div key={h.id} className="setrow">
+        <label className="switch" title={t('harness.read', { name: h.label })}>
+          <input type="checkbox" aria-label={t('harness.read', { name: h.label })} disabled={!manual}
+            checked={manual ? o.enabled.includes(h.id) : h.detected}
+            onChange={(e) => setDraft({ ...draft, orchestrators: { ...o, enabled: e.target.checked ? [...o.enabled, h.id] : o.enabled.filter((id) => id !== h.id) } })} />
+          <span className="track"><span /></span>
+        </label>
+        <span className="setmain"><b>{h.label}</b><span className="sethome mono" title={h.path}>{h.path}</span></span>
+        <span className="badge">{h.detected ? t('harness.detected') : t('harness.missing')}</span>
+      </div>)}
+    </div>
+  </>
+}
+
 function AgentsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) => void }) {
   const update = (key: string, patch: Partial<SettingsAgent>) =>
     setDraft({ ...draft, agents: draft.agents.map((a) => (agentKey(a) === key ? { ...a, ...patch } : a)) })
@@ -116,7 +145,7 @@ function AgentsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) 
           </span>
           <span className="setbadges">
             <span className="ptag" style={{ '--c': a.color ?? providerColor(a.id) } as CSSProperties}>{DRIVER_LABEL[a.driver]}</span>
-            <span className="badge">{a.source === 'env' ? t('set.envVar') : SOURCE_LABEL[a.source]}</span>
+            <span className="badge">{a.source === 'env' ? t('set.envVar') : a.source === 'detected' ? t('harness.detected') : SOURCE_LABEL[a.source]}</span>
             {!a.exists && <span className="badge warn" title={t('set.noFolderTitle')}>{t('set.noFolder')}</span>}
             {a.t3_enabled === false && <span className="badge" title={t('set.offInT3Title')}>{t('set.offInT3')}</span>}
           </span>
@@ -299,6 +328,7 @@ export function SettingsPage() {
       {saved && <p className="notice ok">{t('set.saved')}</p>}
       {st.error && <p className="notice err">{st.error}</p>}
       {!st.view.config_file && <p className="notice">{t('set.noConfig')}</p>}
+      <Panel title={t('harness.title')}><OrchestratorsEditor draft={draft} setDraft={set} /></Panel>
       <Panel title={t('set.agents')} right={<span className="muted small">{t('set.activeCount', { n: draft.agents.filter((a) => a.enabled).length, total: draft.agents.length })}</span>}>
         <p className="muted small">{t('set.agentsHelp')}</p>
         <AgentsEditor draft={draft} setDraft={set} />

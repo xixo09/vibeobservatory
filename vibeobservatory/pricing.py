@@ -36,6 +36,9 @@ def rates_path(cfg) -> Path:
 
 def load(cfg) -> dict | None:
     """{"fetched_at_ms": int|None, "models": {...}} or None when the file is missing or unreadable."""
+    from .orchestrators import enabled
+    if not enabled(cfg, "t3"):
+        return None
     f = rates_path(cfg)
     try:
         st = f.stat()

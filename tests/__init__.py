@@ -16,6 +16,7 @@ from pathlib import Path
 TEST_CONFIG = {
     "schema_version": 1,
     "discovery": {"t3": False, "standalone": False, "env": False, "detected": False},
+    "orchestrators": {"mode": "manual", "enabled": ["t3"]},
     "profiles": [
         {"id": "claude-main", "driver": "claude", "home": r"C:\Users\dev\.claude", "label": "Claude Main",
          "scope": "work", "color": "#60a5fa"},
@@ -41,5 +42,6 @@ if not os.environ.get("OBSERVATORY_TEST_KEEP_ENV"):
     os.environ["OBSERVATORY_DATA_DIR"] = str(_tmp / "data")
     os.environ["OBSERVATORY_T3_DIR"] = str(_tmp / "no-t3")
     os.environ["CODEX_HOME"] = str(_tmp / "codex")
+    os.environ["ORCA_USER_DATA_PATH"] = str(_tmp / "no-orca")
     os.environ.pop("OBSERVATORY_PATH_MAP", None)
     os.environ.pop("CLAUDE_CONFIG_DIR", None)
