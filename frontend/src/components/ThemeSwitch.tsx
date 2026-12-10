@@ -2,9 +2,9 @@ import { useLayoutEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n'
 import { Icon } from '../icons'
-import { ACCENTS, MODES, setTheme, useTheme } from '../theme'
+import { THEME_OPTIONS, setTheme, useTheme } from '../theme'
 
-/** Native radio groups provide arrow-key navigation and announce the selected values. */
+/** Native radios provide arrow-key navigation and announce the selected palette. */
 export function ThemeSwitch() {
   const theme = useTheme()
   const [open, setOpen] = useState(false)
@@ -64,22 +64,12 @@ export function ThemeSwitch() {
       </button>
       {open && createPortal(<div className="theme-menu" ref={menu} id={id} role="dialog" aria-label={t('theme.label')}>
         <fieldset>
-          <legend>{t('theme.mode')}</legend>
-          <div className="theme-modes">
-            {MODES.map((mode) => <label key={mode}>
-              <input type="radio" name={`${id}-mode`} value={mode} checked={theme.mode === mode}
-                onChange={() => setTheme({ ...theme, mode })} />
-              <span>{t(`theme.${mode}`)}</span>
-            </label>)}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>{t('theme.accent')}</legend>
-          <div className="theme-accents">
-            {ACCENTS.map((accent) => <label key={accent} data-swatch={accent}>
-              <input type="radio" name={`${id}-accent`} value={accent} checked={theme.accent === accent}
-                onChange={() => setTheme({ ...theme, accent })} />
-              <span><i aria-hidden="true">{theme.accent === accent ? <Icon name="check" size={13} /> : null}</i>{t(`theme.${accent}`)}</span>
+          <legend>{t('theme.palette')}</legend>
+          <div className="theme-palettes">
+            {THEME_OPTIONS.map((palette) => <label key={palette}>
+              <input type="radio" name={`${id}-palette`} value={palette} checked={theme.palette === palette}
+                onChange={() => setTheme({ palette })} />
+              <span><i className="theme-swatch" data-palette-swatch={palette} aria-hidden="true" />{t(`theme.${palette}`)}</span>
             </label>)}
           </div>
         </fieldset>
