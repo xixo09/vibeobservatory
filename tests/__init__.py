@@ -15,7 +15,7 @@ from pathlib import Path
 
 TEST_CONFIG = {
     "schema_version": 1,
-    "discovery": {"t3": False, "standalone": False, "env": False},
+    "discovery": {"t3": False, "standalone": False, "env": False, "detected": False},
     "profiles": [
         {"id": "claude-main", "driver": "claude", "home": r"C:\Users\dev\.claude", "label": "Claude Main",
          "scope": "work", "color": "#60a5fa"},

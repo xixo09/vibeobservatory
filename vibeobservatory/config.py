@@ -79,6 +79,12 @@ def codex_home_default() -> Path:
     return Path(os.path.expandvars(value)) if value else HOME / ".codex"
 
 
+def claude_config_dir() -> str | None:
+    """CLAUDE_CONFIG_DIR from the process, then the Windows user environment."""
+    value = os.environ.get("CLAUDE_CONFIG_DIR") or _registry_user_env("CLAUDE_CONFIG_DIR")
+    return str(Path(os.path.expandvars(value)).expanduser()) if value else None
+
+
 def t3_dir_default() -> Path:
     value = os.environ.get("OBSERVATORY_T3_DIR")
     return Path(os.path.expandvars(value)).expanduser() if value else HOME / ".t3" / "userdata"
@@ -118,10 +124,11 @@ class Config:
     t3_db: Path | None = None
     # User pins/overrides for agent homes (stable ids, labels, scopes, colors). Discovery fills the rest.
     profiles: list[Profile] = field(default_factory=list)
-    # Discovery sources (T3 settings.json, standard CLI homes, process env).
+    # Discovery sources (T3 settings.json, standard CLI homes, user env, nearby Claude homes).
     discover_t3: bool = True
     discover_standalone: bool = True
     discover_env: bool = True
+    discover_detected: bool = True
     # Resolved agent homes (computed by resolve_agents(); kept as plain attributes so tests can patch them).
     claude_profiles: dict[str, Path] = field(default_factory=dict)   # id -> home on disk (I/O space)
     agent_homes: list[str] = field(default_factory=list)              # every agent home in agent space
@@ -224,6 +231,7 @@ def _apply(cfg: Config, data: dict) -> None:
     if not cfg.discover_standalone and "antigravity_homes" not in data:
         cfg.antigravity_homes = {}
     cfg.discover_env = bool(disc.get("env", cfg.discover_env))
+    cfg.discover_detected = bool(disc.get("detected", cfg.discover_detected))
     scopes = [Scope(**{k: v for k, v in s.items() if k in Scope.__dataclass_fields__})
               for s in data.get("scopes") or [] if isinstance(s, dict) and s.get("root")]
     # Pre-schema keys: client_roots / private_roots.
