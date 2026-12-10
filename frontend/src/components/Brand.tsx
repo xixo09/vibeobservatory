@@ -18,7 +18,7 @@ const ORBITS: [string, [string, number, number][]][] = [
 ]
 
 /** Symbol: the README banner panel in small, an observatory dome with a V-shaped slit inside three thread orbits.
- *  No background (the app is always dark). Same drawing as public/favicon.svg, which adds the navy tile. */
+ *  No background. Same drawing as public/favicon.svg, which adds the navy tile. */
 export function BrandMark({ size = 36 }: { size?: number }) {
   return (
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden>

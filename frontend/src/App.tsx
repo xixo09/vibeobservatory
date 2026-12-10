@@ -17,6 +17,7 @@ import { FleetEmpty } from './components/FleetEmpty'
 import type { UiConfig } from './components/FleetView'
 import { SettingsPage, SetupWizard } from './components/SettingsView'
 import { LangSwitch } from './components/LangSwitch'
+import { ThemeSwitch } from './components/ThemeSwitch'
 import { LiveButton } from './components/LiveButton'
 import { Palette } from './components/Palette'
 import { SessionsView } from './components/SessionsView'
@@ -186,6 +187,7 @@ export default function App() {
               <option value={720}>12 h</option>
             </select>
           </label>
+          <ThemeSwitch />
           <AlertsButton alerts={alerts} />
           <LangSwitch />
           <LiveButton obs={obs} ui={ui} />
@@ -216,6 +218,7 @@ export default function App() {
               </select>
             </label>
           )}
+          <ThemeSwitch />
           <AlertsButton alerts={alerts} />
           <LangSwitch />
           <LiveButton obs={obs} ui={ui} />

@@ -10,6 +10,7 @@ import { go } from '../route'
 import type { OrchestratorSettings, SettingsAgent, SettingsFx, SettingsScope, SettingsUpdate, SettingsView as View } from '../types'
 import { Panel } from './FleetView'
 import { LangSwitch } from './LangSwitch'
+import { ThemeSwitch } from './ThemeSwitch'
 
 const SOURCE_LABEL: Record<Exclude<SettingsAgent['source'], 'env' | 'detected'>, string> = { t3: 'T3 Code', orca: 'Orca', standalone: 'CLI', config: 'config.json' }
 const DRIVER_LABEL: Record<SettingsAgent['driver'], string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
@@ -391,7 +392,10 @@ export function SettingsPage() {
         <ScopesEditor draft={draft} setDraft={set} />
       </Panel>
       {st.view.fx && <Panel title={t('fx.title')}><FxEditor draft={draft} setDraft={set} fx={st.view.fx} /></Panel>}
-      <Panel title={t('lang.label')} right={<LangSwitch />}><p className="muted small">{t('lang.help')}</p></Panel>
+      <div className="grid-2">
+        <Panel title={t('lang.label')} right={<LangSwitch />}><p className="muted small">{t('lang.help')}</p></Panel>
+        <Panel title={t('theme.label')} right={<ThemeSwitch />}><p className="muted small">{t('theme.help')}</p></Panel>
+      </div>
       {st.view.auth && (
         <Panel title={t('auth.title')} right={<a className="link" href={apiUrl('auth?logout=1')}>{t('auth.signOut')}</a>}>
           <p className="muted small">{t('auth.help')}</p>

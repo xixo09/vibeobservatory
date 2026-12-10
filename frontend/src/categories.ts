@@ -10,19 +10,19 @@ export interface CategoryInfo {
 }
 
 export const CATEGORIES: Record<Category, CategoryInfo> = {
-  internet: { get label() { return t('category.internet') }, icon: 'globe', color: '#56c8f5' },
-  vault: { get label() { return t('category.vault') }, icon: 'vault', color: '#b392f0' },
-  project: { get label() { return t('category.project') }, icon: 'folder', color: '#5ad19a' },
-  instructions: { get label() { return t('category.instructions') }, icon: 'book', color: '#f2c46d' },
-  state: { get label() { return t('category.state') }, icon: 'pin', color: '#fb923c' },
-  mcp: { get label() { return t('category.mcp') }, icon: 'plug', color: '#f472b6' },
-  agent: { get label() { return t('category.agent') }, icon: 'bot', color: '#7aa2ff' },
-  shell: { get label() { return t('category.shell') }, icon: 'terminal', color: '#94a3b8' },
-  folder: { get label() { return t('category.folder') }, icon: 'folders', color: '#2dd4bf' },
-  config: { get label() { return t('category.config') }, icon: 'cog', color: '#a3a3a3' },
-  user: { get label() { return t('category.user') }, icon: 'message', color: '#e2e8f0' },
-  secrets: { get label() { return t('category.secrets') }, icon: 'key', color: '#facc15' },
-  other: { get label() { return t('category.other') }, icon: 'wrench', color: '#64748b' },
+  internet: { get label() { return t('category.internet') }, icon: 'globe', color: 'var(--data-internet)' },
+  vault: { get label() { return t('category.vault') }, icon: 'vault', color: 'var(--data-vault)' },
+  project: { get label() { return t('category.project') }, icon: 'folder', color: 'var(--data-project)' },
+  instructions: { get label() { return t('category.instructions') }, icon: 'book', color: 'var(--data-instructions)' },
+  state: { get label() { return t('category.state') }, icon: 'pin', color: 'var(--data-state)' },
+  mcp: { get label() { return t('category.mcp') }, icon: 'plug', color: 'var(--data-mcp)' },
+  agent: { get label() { return t('category.agent') }, icon: 'bot', color: 'var(--data-agent)' },
+  shell: { get label() { return t('category.shell') }, icon: 'terminal', color: 'var(--data-shell)' },
+  folder: { get label() { return t('category.folder') }, icon: 'folders', color: 'var(--data-folder)' },
+  config: { get label() { return t('category.config') }, icon: 'cog', color: 'var(--data-config)' },
+  user: { get label() { return t('category.user') }, icon: 'message', color: 'var(--data-user)' },
+  secrets: { get label() { return t('category.secrets') }, icon: 'key', color: 'var(--data-secrets)' },
+  other: { get label() { return t('category.other') }, icon: 'wrench', color: 'var(--data-other)' },
 }
 
 /** Display name of a stable event kind id. */
@@ -46,17 +46,17 @@ export interface GroupInfo extends CategoryInfo {
 
 /** Resource groups of the map, in drawing order per side. */
 export const GROUPS: Record<ResGroup, GroupInfo> = {
-  instructions: { get label() { return t('category.instructions') }, icon: 'book', color: '#f2c46d', side: 'left' },
-  memory: { get label() { return t('group.memory') }, icon: 'memory', color: '#a3e635', side: 'left' },
-  hook: { get label() { return t('group.hook') }, icon: 'hook', color: '#e879f9', side: 'left' },
-  skill: { get label() { return t('group.skill') }, icon: 'sparkle', color: '#ff9e7a', side: 'left' },
-  mcp: { get label() { return t('category.mcp') }, icon: 'plug', color: '#f472b6', side: 'left' },
-  agent: { get label() { return t('category.agent') }, icon: 'bot', color: '#7aa2ff', side: 'left' },
-  internet: { get label() { return t('category.internet') }, icon: 'globe', color: '#56c8f5', side: 'left' },
-  shell: { get label() { return t('group.shell') }, icon: 'terminal', color: '#94a3b8', side: 'left' },
-  project: { get label() { return t('category.project') }, icon: 'folder', color: '#5ad19a', side: 'right', tree: true },
-  vault: { get label() { return t('category.vault') }, icon: 'vault', color: '#b392f0', side: 'right', tree: true },
-  folder: { get label() { return t('category.folder') }, icon: 'folders', color: '#2dd4bf', side: 'right', tree: true },
+  instructions: { get label() { return t('category.instructions') }, icon: 'book', color: 'var(--data-instructions)', side: 'left' },
+  memory: { get label() { return t('group.memory') }, icon: 'memory', color: 'var(--data-memory)', side: 'left' },
+  hook: { get label() { return t('group.hook') }, icon: 'hook', color: 'var(--data-hook)', side: 'left' },
+  skill: { get label() { return t('group.skill') }, icon: 'sparkle', color: 'var(--data-skill)', side: 'left' },
+  mcp: { get label() { return t('category.mcp') }, icon: 'plug', color: 'var(--data-mcp)', side: 'left' },
+  agent: { get label() { return t('category.agent') }, icon: 'bot', color: 'var(--data-agent)', side: 'left' },
+  internet: { get label() { return t('category.internet') }, icon: 'globe', color: 'var(--data-internet)', side: 'left' },
+  shell: { get label() { return t('group.shell') }, icon: 'terminal', color: 'var(--data-shell)', side: 'left' },
+  project: { get label() { return t('category.project') }, icon: 'folder', color: 'var(--data-project)', side: 'right', tree: true },
+  vault: { get label() { return t('category.vault') }, icon: 'vault', color: 'var(--data-vault)', side: 'right', tree: true },
+  folder: { get label() { return t('category.folder') }, icon: 'folders', color: 'var(--data-folder)', side: 'right', tree: true },
 }
 
 /** Groups hidden until the user turns them on. Empty: the map shows everything, as it always did. */
@@ -71,7 +71,7 @@ export function cat(c: string): CategoryInfo {
 
 /** Profile accent colors from /api/config (user pins or T3 accentColor), keyed by stable profile id. */
 const PROFILE_COLORS = new Map<string, string>()
-const DRIVER_COLORS: Record<string, string> = { claude: '#60a5fa', codex: '#34d399', gemini: '#a78bfa' }
+const DRIVER_COLORS: Record<string, string> = { claude: 'var(--data-claude)', codex: 'var(--data-codex)', gemini: 'var(--data-gemini)' }
 
 /** State file names from /api/config (e.g. STATE.md), matched case-insensitively. */
 const STATE_FILES = new Set<string>(['state.md'])
@@ -97,20 +97,20 @@ export function knownColor(profile: string): string | undefined {
 }
 
 /** Extra colours for accounts without one, distinct from the default driver colours. */
-export const ACCOUNT_PALETTE = ['#fbbf24', '#f472b6', '#fb923c', '#38bdf8', '#c084fc', '#4ade80', '#f87171', '#facc15']
+export const ACCOUNT_PALETTE = ['var(--data-warning)', 'var(--data-mcp)', 'var(--data-state)', 'var(--data-sky)', 'var(--data-purple)', 'var(--data-lime)', 'var(--data-error)', 'var(--data-secrets)']
 
 export function providerColor(profile: string): string {
-  return PROFILE_COLORS.get(profile) ?? DRIVER_COLORS[profile] ?? '#94a3b8'
+  return PROFILE_COLORS.get(profile) ?? DRIVER_COLORS[profile] ?? 'var(--data-shell)'
 }
 
 /** One operation palette for the Map, the activity strip, the feed and the logs. */
 export type Op = 'read' | 'run' | 'write' | 'error' | 'secrets'
 export const OPS: Record<Op, { readonly label: string; color: string }> = {
-  read: { get label() { return t('ops.read') }, color: '#56c8f5' },
-  run: { get label() { return t('ops.run') }, color: '#a78bfa' },
-  write: { get label() { return t('ops.write') }, color: '#fb923c' },
-  error: { get label() { return t('ops.error') }, color: '#f87171' },
-  secrets: { get label() { return t('ops.secrets') }, color: '#facc15' },
+  read: { get label() { return t('ops.read') }, color: 'var(--data-internet)' },
+  run: { get label() { return t('ops.run') }, color: 'var(--data-gemini)' },
+  write: { get label() { return t('ops.write') }, color: 'var(--data-state)' },
+  error: { get label() { return t('ops.error') }, color: 'var(--data-error)' },
+  secrets: { get label() { return t('ops.secrets') }, color: 'var(--data-secrets)' },
 }
 
 /** Operation class of an event kind (null: not an operation, e.g. a prompt). */

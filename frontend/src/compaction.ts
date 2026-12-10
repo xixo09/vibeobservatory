@@ -4,7 +4,7 @@ import { ago, t } from './i18n'
 import type { AgentThread, Compaction, CompactionForecast, ObsEvent, SessionSummary } from './types'
 
 /** Soft, informative tone: not the amber of approvals, not the red of errors. */
-export const COMPACT_COLOR = '#93c5fd'
+export const COMPACT_COLOR = 'var(--data-compact)'
 /** How long a finished compaction stays on the thread card. */
 export const COMPACTED_WINDOW_MS = 15 * 60_000
 /** Browser notifications only for compactions that ended this recently (older ones were missed, not news). */

@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 /** One minimalist line icon set for navigation, badges, logs and map nodes (24×24, stroke = currentColor). */
 const PATHS = {
+  palette: <><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.8 1.8 0 0 1 1-3.3h2a4 4 0 0 0 4-4c0-4-4-7-9-7Z" /><circle cx="7" cy="10" r=".8" /><circle cx="10" cy="7" r=".8" /><circle cx="15" cy="7" r=".8" /></>,
   fleet: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   history: <><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="4" cy="6" r=".6" /><circle cx="4" cy="12" r=".6" /><circle cx="4" cy="18" r=".6" /></>,
   stats: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
