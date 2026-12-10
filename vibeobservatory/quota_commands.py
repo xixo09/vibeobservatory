@@ -132,8 +132,9 @@ def commands_enabled(cfg) -> bool:
     policy = _policy(cfg)
     if policy.get("quota_commands_consent") != "accepted":
         return False
-    from .orchestrators import enabled
-    if enabled(cfg, "t3") and (Path(cfg.t3_dir) / "settings.json").is_file():
+    from .orchestrators import data_path, enabled
+    # data_path applies OBSERVATORY_PATH_MAP: a raw path could miss a mapped T3 and fail open.
+    if enabled(cfg, "t3") and (data_path(cfg, "t3") / "settings.json").is_file():
         return False
     return policy.get("quota_commands") is not False
 

@@ -809,6 +809,7 @@ body { background: var(--bg); }
   border-radius: var(--r-sm); border: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--c); overflow: hidden; background: var(--glass);
 }
 .setrow.off { opacity: .55; }
+.setrow.setpick { grid-template-columns: minmax(0, 1fr) auto; }
 .setmain { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .setlabel { border-radius: 8px; padding: 4px 10px; font-size: 13px; font-weight: 600; max-width: 320px; background: transparent; border-color: transparent; }
 .setlabel:hover { border-color: var(--line-2); }

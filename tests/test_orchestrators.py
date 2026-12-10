@@ -251,6 +251,32 @@ def test_disabled_t3_skips_discovery_prices_and_quota_cache(setup):
         assert quota.sources(cfg)[0].cached("some-account") is None
 
 
+def test_disabled_t3_leaves_fleet_and_sessions(setup, monkeypatch):
+    cfg, con = setup
+    monkeypatch.setattr(CONFIG, "db_path", cfg.db_path)
+    cfg.t3_dir.mkdir()
+    (cfg.t3_dir / "settings.json").write_text("{}", encoding="utf-8")
+    now = datetime.now(timezone.utc).isoformat()
+    session(con, started=now)
+    con.execute("UPDATE sessions SET agent_kind = 'main', source_file = ? WHERE session_key = 'claude:native-a'",
+                (str(cfg.data_dir / "native-a.jsonl"),))
+    con.execute("INSERT INTO t3_projects (project_id, title) VALUES ('project-a', 'Demo project')")
+    con.execute("INSERT INTO t3_threads (thread_id, title, project_id, project_title, created_at)"
+                " VALUES ('thread-a', 'Demo thread', 'project-a', 'Demo project', ?)", (now,))
+    con.execute("INSERT INTO t3_native (native_id, thread_id) VALUES ('native-a', 'thread-a')")
+    con.commit()
+    fleet = server._fleet(60)
+    assert [a["thread_id"] for a in fleet["agents"]] == ["thread-a"] and fleet["projects"]
+    assert server.session_detail("claude:native-a", limit=10)["session"]["t3_thread_id"] == "thread-a"
+    monkeypatch.setattr(CONFIG, "orchestrators_mode", "manual")
+    monkeypatch.setattr(CONFIG, "orchestrators_enabled", [])
+    fleet = server._fleet(60)
+    assert not fleet["agents"] and "project-a" not in {p["id"] for p in fleet["projects"]}
+    assert [s["session_key"] for s in fleet["outside"]] == ["claude:native-a"]
+    detail = server.session_detail("claude:native-a", limit=10)["session"]
+    assert detail["t3_thread_id"] is None and detail["project_id"].startswith("local:")
+
+
 def test_orca_resume_chain_and_wal_only_update(setup):
     cfg, con = setup
     orca_records(cfg)
