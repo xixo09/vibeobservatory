@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
@@ -203,6 +204,16 @@ def test_config_interval_defaults_and_settings(tmp_path):
         settings.SettingsIn(quota_command_interval_minutes=4)
     merged = settings.merge({}, settings.SettingsIn(quota_commands=False, quota_command_agy=False, quota_command_interval_minutes=12))
     assert merged["quota_command_interval_minutes"] == 12 and merged["quota_commands"] is False
+
+
+def test_t3_check_follows_path_map(tmp_path, monkeypatch):
+    t3 = tmp_path / "mapped" / "t3"
+    t3.mkdir(parents=True)
+    (t3 / "settings.json").write_text("{}")
+    agent_root = "Z:/agent" if os.name == "nt" else "/agent"  # agent-space path that only exists through the map
+    monkeypatch.setenv("OBSERVATORY_PATH_MAP", f"{agent_root}={tmp_path / 'mapped'}")
+    cfg = Config(data_dir=tmp_path, t3_dir=Path(agent_root) / "t3", quota_commands_consent="accepted", quota_commands=True)
+    assert not commands.commands_enabled(cfg)
 
 
 def test_t3_blocks_all_commands_even_when_consented(tmp_path, account):

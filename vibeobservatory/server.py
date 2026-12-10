@@ -227,8 +227,14 @@ LEFT JOIN t3_threads tp ON tp.thread_id = n.thread_id
 """
 
 
-def _decorate(con, row) -> dict:
+T3_COLUMNS = ("t3_thread_id", "t3_title", "t3_project_id", "t3_project", "t3_instance", "delegated_from_thread")
+
+
+def _decorate(con, row, t3_on: bool | None = None) -> dict:
     d = dict(row)
+    if not (orchestrators.enabled(CONFIG, "t3") if t3_on is None else t3_on):
+        # T3 switched off: rows imported earlier stay in the database but are not shown.
+        d.update(dict.fromkeys(T3_COLUMNS))
     if "eff_max_context_tokens" in d:
         d["max_context_tokens"] = d.pop("eff_max_context_tokens")
     prof = d.get("profile") or ""
@@ -390,8 +396,9 @@ def summaries(keys: list[str], recent: int = 6, minutes: int | None = None,
         marks = ",".join("?" * len(keys))
         rows = con.execute(SUMMARY_SQL + f" WHERE s.session_key IN ({marks})", keys).fetchall()
         out = []
+        t3_on = orchestrators.enabled(CONFIG, "t3")
         for r in rows:
-            d = _decorate(con, r)
+            d = _decorate(con, r, t3_on)
             res = resource_cache.get(con, d["session_key"], res_cutoff, d.get("cwd"), until)
             if with_resources:
                 d["resources"] = res
@@ -579,9 +586,10 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
     now_iso = iso(now)
     cutoff = iso(now - timedelta(minutes=minutes))
     day_start = iso(datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0))
+    t3_on = orchestrators.enabled(CONFIG, "t3")
     con = db()
     try:
-        threads = [dict(r) for r in con.execute(
+        threads = [] if not t3_on else [dict(r) for r in con.execute(
             """SELECT t.*, COALESCE(t.parent_thread_id, t.delegated_from_thread,
                       (SELECT l.parent_thread FROM t3_links l WHERE l.child_thread = t.thread_id LIMIT 1),
                       (SELECT sa.parent_thread FROM t3_subagents sa WHERE sa.child_thread = t.thread_id)) AS parent_thread,
@@ -598,7 +606,8 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
                 t['relation'] = 'subagent' if t.get('sub_status') is not None or con.execute(
                     "SELECT 1 FROM t3_links WHERE child_thread=? AND kind='app_subagent' LIMIT 1",
                     (t['thread_id'],)).fetchone() else 'launched'
-        projects = [dict(r) for r in con.execute("""
+        # T3 switched off: its earlier rows stay in the database but leave the fleet, the map and the sidebar.
+        projects = [] if not t3_on else [dict(r) for r in con.execute("""
             SELECT p.project_id AS id, p.title, p.pinned,
                    MAX(COALESCE(t.updated_at, t.created_at)) AS last_used_at,
                    SUM(CASE WHEN t.thread_id IS NOT NULL AND COALESCE(t.archived,0)=0
@@ -656,9 +665,10 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
             outside = [r[0] for r in con.execute(
                 "SELECT s.session_key FROM sessions s WHERE s.last_at >= ? AND s.agent_kind = 'main'"
                 f" AND ({ORIGIN_SQL}) = 'local'"
-                " AND NOT EXISTS (SELECT 1 FROM t3_native n JOIN t3_threads t ON t.thread_id = n.thread_id"
-                "  WHERE n.native_id = s.native_id AND (t.settled_at IS NOT NULL OR COALESCE(t.archived, 0) = 1 OR t.deleted_at IS NOT NULL))"
-                " ORDER BY s.last_at DESC LIMIT 20",
+                + (" AND NOT EXISTS (SELECT 1 FROM t3_native n JOIN t3_threads t ON t.thread_id = n.thread_id"
+                   "  WHERE n.native_id = s.native_id AND (t.settled_at IS NOT NULL OR COALESCE(t.archived, 0) = 1"
+                   " OR t.deleted_at IS NOT NULL))" if t3_on else "")
+                + " ORDER BY s.last_at DESC LIMIT 20",
                 (cutoff,)) if r[0] not in linked]
         today = dict(con.execute(
             "SELECT COALESCE(SUM(output_tokens), 0) AS output_tokens,"
@@ -840,6 +850,10 @@ def put_settings(body: settings.SettingsIn):
     except (OSError, ValueError, TypeError) as exc:
         log.exception("config.json not written")
         raise HTTPException(500, "config.json not written") from exc
+    if body.orchestrators is not None:
+        # Read on every fleet request: applied at once so T3 leaves (or returns to) the fleet without the ~10 s reload.
+        fresh = load_config(CONFIG.data_dir, discover=False)
+        CONFIG.orchestrators_mode, CONFIG.orchestrators_enabled = fresh.orchestrators_mode, fresh.orchestrators_enabled
     if body.fx is not None:
         # Only read by the cost view: applied at once instead of waiting for the collector's reload (up to ~10 s).
         fresh = load_config(CONFIG.data_dir, discover=False)
@@ -912,7 +926,8 @@ def sessions(limit: Annotated[int, Query(ge=1, le=500)] = 100,
     con = db()
     try:
         rows = con.execute(sql, args + [limit, offset]).fetchall()
-        return {"sessions": [_decorate(con, r) for r in rows]}
+        t3_on = orchestrators.enabled(CONFIG, "t3")
+        return {"sessions": [_decorate(con, r, t3_on) for r in rows]}
     finally:
         con.close()
 
@@ -924,20 +939,21 @@ def session_detail(key: str, limit: Annotated[int, Query(ge=1, le=10000)] = 3000
         row = con.execute(SUMMARY_SQL + " WHERE s.session_key = ?", (key,)).fetchone()
         if not row:
             raise HTTPException(404, "session not found")
-        s = _decorate(con, row)
+        t3_on = orchestrators.enabled(CONFIG, "t3")
+        s = _decorate(con, row, t3_on)
         events = _events(con, key, limit, newest=False)
         usage = [dict(r) for r in con.execute(
             "SELECT ts, model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, reasoning_tokens,"
             " context_tokens FROM usage WHERE session_key = ? ORDER BY ts", (key,))]
         kids = con.execute(SUMMARY_SQL + " WHERE s.parent_session_key = ? ORDER BY s.started_at", (key,)).fetchall()
         now_iso = iso(datetime.now(timezone.utc))
-        children = [{**(d := _decorate(con, r)), **_lifecycle(con, d, now_iso)} for r in kids]
+        children = [{**(d := _decorate(con, r, t3_on)), **_lifecycle(con, d, now_iso)} for r in kids]
         if s.get("t3_thread_id"):
             for r in con.execute(
                     SUMMARY_SQL + " WHERE s.agent_kind = 'main' AND (th.delegated_from_thread = ? OR th.thread_id IN"
                     " (SELECT child_thread FROM t3_links WHERE parent_thread = ?)) ORDER BY s.started_at",
                     (s["t3_thread_id"], s["t3_thread_id"])):
-                d = _decorate(con, r)
+                d = _decorate(con, r, t3_on)
                 if d["session_key"] not in {c["session_key"] for c in children}:
                     children.append(d)
         for item in [s, *children]:

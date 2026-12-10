@@ -181,6 +181,8 @@ def test_empty_fleet_api_explains_available_sources(setup, endpoint):
 
 def test_t3_multiple_native_sessions_keep_the_existing_project(setup):
     cfg, home, con = setup
+    cfg.t3_dir.mkdir()
+    (cfg.t3_dir / "settings.json").write_text("{}", encoding="utf-8")  # T3 rows are shown only while T3 is detected.
     con.execute("INSERT INTO t3_projects(project_id,title,pinned) VALUES ('t3-project','T3 project',1)")
     con.execute("INSERT INTO t3_threads(thread_id,title,project_id,project_title,run_status)"
                 " VALUES ('t3-thread','Example','t3-project','T3 project','completed')")

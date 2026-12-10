@@ -123,7 +123,12 @@ function OrchestratorsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: 
   const manual = o.mode === 'manual'
   return <>
     <p className="muted small">{t('harness.help')}</p>
-    <select value={o.mode} aria-label={t('harness.mode')} onChange={(e) => setDraft({ ...draft, orchestrators: { ...o, mode: e.target.value as OrchestratorSettings['mode'] } })}>
+    <select value={o.mode} aria-label={t('harness.mode')} onChange={(e) => {
+      const mode = e.target.value as OrchestratorSettings['mode']
+      // Entering manual mode starts from what auto mode was reading, not from the saved list (all three by default).
+      const enabled = mode === 'manual' && o.mode !== 'manual' ? o.available.filter((h) => h.detected).map((h) => h.id) : o.enabled
+      setDraft({ ...draft, orchestrators: { ...o, mode, enabled } })
+    }}>
       <option value="auto">{t('harness.auto')}</option>
       <option value="manual">{t('harness.manual')}</option>
     </select>
@@ -168,7 +173,7 @@ function QuotaCommandsEditor({ draft, setDraft, wizard = false }: { draft: Draft
           <span className="setmain"><b>{commandLabel(key)}</b></span>
         </div>
       })}
-      <label className={`setrow${!accepted || !draft.quota_commands ? ' off' : ''}`}>{t('quota.commandInterval')}
+      <label className={`setrow setpick${!accepted || !draft.quota_commands ? ' off' : ''}`}><span className="setmain">{t('quota.commandInterval')}</span>
         <select disabled={!accepted || !draft.quota_commands} value={draft.quota_command_interval_minutes}
           onChange={(e) => setDraft({ ...draft, quota_command_interval_minutes: Number(e.target.value) })}>
           {[...new Set([5, 10, 15, 30, 60, draft.quota_command_interval_minutes])].sort((a, b) => a - b)
