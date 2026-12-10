@@ -5,6 +5,12 @@
 
   "discovery": { "t3": true, "standalone": true, "env": true },
   "orchestrators": { "mode": "auto", "enabled": ["t3", "orca", "herdr"] },
+  "_quota_comment": "No commands run until consent is accepted in Setup/Settings. With T3 present, its cache is used and no commands run. Otherwise commands query stale (>30 min) accounts active in the last 24 h. Interval defaults to 10 min (minimum 5). Accepting enables switches; declining/revoking disables them.",
+  "quota_commands_consent": null,
+  "quota_commands": true,
+  "quota_command_agy": true,
+  "quota_command_claude": true,
+  "quota_command_interval_minutes": 10,
 
   "profiles": [
     {

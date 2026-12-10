@@ -263,6 +263,11 @@ export interface OrchestratorSettings {
 }
 
 export interface SettingsView {
+  quota_commands_consent: 'accepted' | 'declined' | null
+  quota_commands: boolean
+  quota_command_agy: boolean
+  quota_command_claude: boolean
+  quota_command_interval_minutes: number
   config_file: boolean
   agents: SettingsAgent[]
   orchestrators: OrchestratorSettings
@@ -276,6 +281,11 @@ export interface SettingsView {
 }
 
 export interface SettingsUpdate {
+  quota_commands_consent?: 'accepted' | 'declined'
+  quota_commands?: boolean
+  quota_command_agy?: boolean
+  quota_command_claude?: boolean
+  quota_command_interval_minutes?: number
   orchestrators?: Pick<OrchestratorSettings, 'mode' | 'enabled'>
   agents?: Pick<SettingsAgent, 'id' | 'driver' | 'home' | 'label' | 'enabled'>[]
   vault_roots?: string[]
@@ -430,6 +440,10 @@ export interface QuotaAccount {
   color: string | null
   driver: string
   source: string | null
+  observed: boolean
+  profiles: { id: string; label: string; home: string | null }[]
+  homes: string[]
+  warning: string | null
   checked_at: string | null
   stale: boolean
   windows: QuotaWindow[]

@@ -2,7 +2,7 @@
 
 Local-first, read-only observability for T3 Code and the AI coding agents it drives: Claude Code, Codex and Gemini / Antigravity. It shows what every agent is doing right now, which files, tools, MCP servers and web sources it touched, how subagents fan out, and how much context and tokens each thread uses.
 
-> **Unofficial project.** vibeObservatory is not affiliated with, endorsed by or maintained by T3 Tools, Inc., Anthropic, OpenAI or Google. T3 Code and the other product names belong to their owners and are used only to say what it works with. It only reads files those tools already write on your machine.
+> **Unofficial project.** vibeObservatory is not affiliated with, endorsed by or maintained by T3 Tools, Inc., Anthropic, OpenAI or Google. T3 Code and the other product names belong to their owners and are used only to say what it works with. It reads local histories and can optionally run official usage commands after consent.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/xixo09/vibeobservatory/main/docs/assets/screenshot-fleet.png" alt="Fleet page: working-now KPIs, a 'Quota left' card with one bar for the 5-hour window and one for the week shared by every account, a 'Need attention' bar and the open threads grouped by project, outlined in red when they need you and in green while they work; the header 'Live' button sums up the current work" width="100%">
@@ -17,11 +17,21 @@ Local-first, read-only observability for T3 Code and the AI coding agents it dri
 ## Privacy and safety
 
 - **Read-only monitoring.** The collector reads existing transcripts and SQLite databases, using read-only connections or local snapshots. Encrypted T3 files are outside the collector's inputs.
-- **Local quota and cost estimates.** Quota comes from T3 provider caches or Codex logs. Cost estimates use pricing already cached by T3.
-- **Zero token overhead.** The app makes no model calls and adds no hooks or MCP server. It makes no outbound internet requests by default. Settings can enable a daily public exchange-rate download from the European Central Bank.
+- **Quota and cost estimates.** Quota uses T3 provider caches first, then Codex logs or optional zero-token CLI usage commands. Cost estimates use pricing already cached by T3.
+- **Zero token overhead.** The app makes no model calls and adds no hooks or MCP server. It makes no outbound internet requests by default. After consent, official usage commands contact their providers; Settings can also enable a daily public exchange-rate download from the European Central Bank.
 - **Private local data.** The audit stores metadata such as paths, tool names, commands, URLs, search queries, thread titles, timings and token counts. Pattern-based redaction covers recognized secrets. Treat the entire data directory, including SQLite snapshots and logs, as private.
 - **Local by default.** The server binds to `127.0.0.1`, checks the `Host` header (DNS-rebinding protection) and the `Origin` of WebSockets and write requests. Set an access token for remote use.
 - **Local storage.** The collector keeps its database and snapshots in the configured data directory.
+
+### Quota queries
+
+The setup wizard asks whether to accept consumption queries. `quota_commands_consent` is `"accepted"`, `"declined"` or `null` (not asked). Existing configurations without the field have no consent: no commands run until accepted in Settings. Accepting enables the command switches by default; they can then be turned off individually. Declining or revoking consent turns them off and disables them. The backend rejects attempts to enable queries without consent, and workers recheck saved consent immediately before launching a command.
+
+Quota commands run in the background only for accounts used in the last 24 hours whose reading is older than 30 minutes. With T3 present its cache is used and no commands run, regardless of switches; Orca is not a quota source. In Settings or `config.json`, `quota_commands` controls CLI queries after consent. `quota_command_interval_minutes` sets the minimum between attempts per account: 10 minutes by default, at least 5, including failed attempts and server restarts. Every command has a 30-second timeout. Claude uses `claude -p "/usage" --no-session-persistence --output-format json`; a response without `local_command: "usage"` and zero cost disables that source for the account and displays a warning. Codex currently uses rollout rate limits only; the app-server fallback is not enabled. Antigravity has its own `quota_command_agy` switch, enabled by default after consent and subject to the main switch. Observatory executes the official `agy usage --json` binary and never reads its credentials.
+
+Claude homes are grouped using a salted hash of `oauthAccount.accountUuid` from `.claude.json`, only within the same environment; Windows homes mounted under `/mnt/c` remain separate from native WSL homes. Neither emails nor credential files are read. Codex has one quota per physical home: identical paths/junctions merge, different homes remain separate because Observatory does not read `auth.json`. The account detail lists profiles, homes, source and reading age. Commands run only against native homes; run Observatory separately in Windows and WSL. Antigravity CLI queries support its default local home only (the CLI has no documented home selector).
+
+`quota_command_claude` independently controls Claude queries after consent. Turning off command queries leaves passive T3 cache and Codex rollout readings available. A query already in progress may finish after consent is revoked; queued workers recheck consent and do not start a new command.
 
 ## Quick start
 

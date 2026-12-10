@@ -50,6 +50,12 @@ function readText(a: QuotaAccount, now: number): string {
   return a.checked_at ? t('quota.read', { ago: ago(a.checked_at, now) }) : t('quota.readUnknown')
 }
 
+const SOURCE_LABEL: Record<string, string> = {
+  t3: 'T3 Code', claude_usage: 'Claude /usage', agy_usage: 'agy usage',
+  codex_rollout: 'Codex rollout', codex_app_server: 'Codex app-server',
+}
+const sourceText = (a: QuotaAccount): string => a.source ? SOURCE_LABEL[a.source] ?? a.source : ''
+
 /** Old servers have no group field: recognize only the two known provider labels. */
 function modelGroup(a: QuotaAccount, w: QuotaWindow): 'gemini' | 'third_party' | null {
   if (a.driver !== 'gemini') return null
@@ -161,8 +167,9 @@ export function QuotaCard({ quota, now }: { quota: QuotaResponse | null; now: nu
       ))}
       <div className="qlegend">
         {shown.map((a) => (
-          <span key={a.id} title={readText(a, now)}>
+          <span key={a.id} title={[sourceText(a), readText(a, now)].filter(Boolean).join(' · ')}>
             <i style={{ background: colors.get(a.id) }} />{a.label}
+            <small>{[sourceText(a), readText(a, now)].filter(Boolean).join(' · ')}</small>
             {a.stale && <em className="qold" title={t('quota.oldTitle', { ago: ago(a.checked_at, now) })}>{t('quota.old')}</em>}
           </span>
         ))}
@@ -203,6 +210,8 @@ export function QuotaDetail({ quota, now }: { quota: QuotaResponse | null; now: 
               <header><i style={{ background: color }} /><b>{a.label}</b>
                 {a.stale && <em className="qold" title={t('quota.oldTitle', { ago: ago(a.checked_at, now) })}>{t('quota.old')}</em>}
               </header>
+              {a.profiles?.map((p, i) => <p key={`${p.id}-${i}`} className="qread">{p.label}{p.home ? ` · ${p.home}` : ''}</p>)}
+              {a.warning && <p className="qfoot qwarn">{t(a.warning === 'unsafe_claude_usage' ? 'quota.unsafeCommand' : 'quota.commandFailed')}</p>}
               {windows.length === 0
                 ? <p className="muted small">{t('quota.none')}{a.unavailable === 'unsupported' ? ` · ${t('quota.unsupported')}` : ''}</p>
                 : a.driver === 'gemini' ? <>
@@ -216,7 +225,8 @@ export function QuotaDetail({ quota, now }: { quota: QuotaResponse | null; now: 
                   {windows.filter((w) => !modelGroup(a, w)).map((w, i) => (
                     <DetailWindow key={i} w={w} color={color} now={now} providerLabel />
                   ))}
-                </> : windows.map((w, i) => <DetailWindow key={i} w={w} color={color} now={now} />)}
+                </> : windows.map((w, i) => <DetailWindow key={i} w={w} color={color} now={now}
+                  providerLabel={windows.filter((x) => x.kind === w.kind).length > 1} />)}
               {a.reset_credits && (
                 <p className="qcredits">
                   {tn('quota.credits', a.reset_credits.available)}
@@ -224,9 +234,7 @@ export function QuotaDetail({ quota, now }: { quota: QuotaResponse | null; now: 
                     ? ` · ${t('quota.creditsExpire', { when: fmtWhen(a.reset_credits.next_expires_at, now) })}` : ''}
                 </p>
               )}
-              {(windows.length > 0 || a.checked_at) && (
-                <p className="qread">{readText(a, now)}{a.source === 'codex_rollout' ? ` · ${t('quota.fromCodex')}` : ''}</p>
-              )}
+              <p className="qread">{sourceText(a)}{a.source ? ' · ' : ''}{readText(a, now)}</p>
             </article>
           )
         })}

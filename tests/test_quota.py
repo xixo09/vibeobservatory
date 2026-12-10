@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from vibeobservatory import pricing, quota
 from vibeobservatory.config import Config, Profile
@@ -40,6 +41,9 @@ class QuotaBase(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="quota-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
+        home_patch = patch("vibeobservatory.discovery.HOME", self.tmp / "user")
+        home_patch.start()
+        self.addCleanup(home_patch.stop)
         self.t3 = self.tmp / "t3home" / "userdata"
         self.caches = self.tmp / "t3home" / "caches"
         self.t3.mkdir(parents=True)

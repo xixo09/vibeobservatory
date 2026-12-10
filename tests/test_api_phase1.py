@@ -167,6 +167,23 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertNotIn("secrets_visible", json.loads((self.dir / "config.json").read_text(encoding="utf-8")))
 
+    def test_quota_consent_is_enforced_by_api(self) -> None:
+        status, _, _ = self.put({"quota_commands": True})
+        self.assertEqual(status, 400)
+        status, _, raw = self.put({"quota_commands_consent": "accepted"})
+        self.assertEqual(status, 200)
+        accepted = json.loads(raw)
+        self.assertTrue(accepted["quota_command_claude"])
+        self.assertTrue(accepted["quota_command_agy"])
+        status, _, raw = self.put({"quota_commands_consent": "declined"})
+        self.assertEqual(status, 200)
+        declined = json.loads(raw)
+        self.assertFalse(declined["quota_commands"])
+        self.assertFalse(declined["quota_command_claude"])
+        self.assertFalse(declined["quota_command_agy"])
+        status, _, _ = self.put({"quota_command_agy": True})
+        self.assertEqual(status, 400)
+
     def test_write_merges_and_keeps_other_keys(self) -> None:
         status, _, body = self.put({"secrets_visible": False, "vault_roots": [r"C:\Users\dev\Notes", ""],
                                     "agents": [{"id": "legacy", "driver": "claude", "home": r"C:\Users\dev\.claude-old",

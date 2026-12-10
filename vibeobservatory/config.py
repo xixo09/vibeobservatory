@@ -130,6 +130,11 @@ class Config:
     discover_env: bool = True
     discover_detected: bool = True
     orchestrators_mode: str = "auto"
+    quota_commands: bool | None = None  # None: automatic after consent, only when T3 is absent
+    quota_commands_consent: str | None = None
+    quota_command_agy: bool = True
+    quota_command_claude: bool = True
+    quota_command_interval_minutes: int = 10
     orchestrators_enabled: list[str] = field(default_factory=lambda: ["t3", "orca", "herdr"])
     orca_dir: Path | None = None
     herdr_dir: Path | None = None
@@ -212,6 +217,19 @@ _SIMPLE_FIELDS = {"vault_roots", "vault_tools", "project_roots", "config_roots",
 
 def _apply(cfg: Config, data: dict) -> None:
     """Apply a config.json document (schema 1, plus the pre-schema keys of older local files)."""
+    consent = data.get("quota_commands_consent")
+    cfg.quota_commands_consent = consent if consent in ("accepted", "declined") else None
+    if isinstance(data.get("quota_commands"), bool):
+        cfg.quota_commands = data["quota_commands"]
+    if isinstance(data.get("quota_command_agy"), bool):
+        cfg.quota_command_agy = data["quota_command_agy"]
+    if isinstance(data.get("quota_command_claude"), bool):
+        cfg.quota_command_claude = data["quota_command_claude"]
+    interval = data.get("quota_command_interval_minutes")
+    if isinstance(interval, int) and not isinstance(interval, bool):
+        cfg.quota_command_interval_minutes = max(5, interval)
+    if cfg.quota_commands_consent != "accepted":
+        cfg.quota_commands = cfg.quota_command_agy = cfg.quota_command_claude = False
     for key in _SIMPLE_FIELDS:
         if key in data:
             setattr(cfg, key, data[key])

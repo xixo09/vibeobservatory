@@ -838,6 +838,8 @@ def put_settings(body: settings.SettingsIn):
     The collector reloads the file on its next cycle; classification rules apply to new events."""
     try:
         out = settings.save(CONFIG.data_dir, body, CONFIG)
+    except settings.QuotaConsentError as exc:
+        raise HTTPException(400, str(exc)) from exc
     except (OSError, ValueError, TypeError) as exc:
         log.exception("config.json not written")
         raise HTTPException(500, "config.json not written") from exc
@@ -1126,7 +1128,7 @@ def warm_stats() -> None:
 
 @app.get("/api/quota")
 def quota_view():
-    """Subscription quota per enabled account (T3 caches, Codex rollouts as fallback). Read-only, no network."""
+    """Quota from local caches; stale active accounts may schedule optional zero-token CLI commands."""
     return quota.collect(CONFIG)
 
 

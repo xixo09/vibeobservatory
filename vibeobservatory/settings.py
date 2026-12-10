@@ -35,6 +35,10 @@ MAX_SCOPES = 50
 _SAVE_LOCK = threading.Lock()
 
 
+class QuotaConsentError(ValueError):
+    """Command switches cannot be enabled before the user accepts consumption queries."""
+
+
 class AgentPin(BaseModel):
     id: str = Field(max_length=80)
     driver: str
@@ -132,6 +136,11 @@ class SettingsIn(BaseModel):
     scopes: list[ScopeIn] | None = Field(default=None, max_length=MAX_SCOPES)
     fx: FxIn | None = None
     orchestrators: OrchestratorsIn | None = None
+    quota_commands: bool | None = None
+    quota_commands_consent: Literal["accepted", "declined"] | None = None
+    quota_command_agy: bool | None = None
+    quota_command_claude: bool | None = None
+    quota_command_interval_minutes: int | None = Field(default=None, ge=5)
 
     @field_validator("scopes")
     @classmethod
@@ -186,6 +195,11 @@ def view(cfg: Config) -> dict:
                "skipped": a.skipped}
               for a in discover_agents(cfg, include_skipped=True)]
     return {"config_file": bool(cfg.loaded_from), "agents": agents, "vault_roots": list(cfg.vault_roots),
+            "quota_commands": cfg.quota_commands_consent == "accepted" and cfg.quota_commands is not False,
+            "quota_command_agy": cfg.quota_commands_consent == "accepted" and cfg.quota_command_agy,
+            "quota_command_claude": cfg.quota_commands_consent == "accepted" and cfg.quota_command_claude,
+            "quota_commands_consent": cfg.quota_commands_consent,
+            "quota_command_interval_minutes": cfg.quota_command_interval_minutes,
             "vault_hints": [p for p in obsidian_vaults() if p not in cfg.vault_roots],
             "secrets_visible": bool(cfg.secrets_visible),
             "scopes": [{"root": s.root, "kind": s.kind, "label_mode": s.label_mode, "name": s.name} for s in cfg.scopes],
@@ -212,6 +226,24 @@ def merge(data: dict, body: SettingsIn, scopes: dict[str, str] | None = None) ->
     """New config.json document: the old one with the edited keys replaced. Agent pins are matched by id."""
     out = dict(data)
     out.setdefault("schema_version", SCHEMA_VERSION)
+    previous_consent = out.get("quota_commands_consent")
+    consent = body.quota_commands_consent or previous_consent
+    if body.quota_commands_consent is not None:
+        out["quota_commands_consent"] = body.quota_commands_consent
+    if consent != "accepted" and any(getattr(body, k) is True for k in (
+            "quota_commands", "quota_command_agy", "quota_command_claude")):
+        raise QuotaConsentError("quota commands require accepted consent")
+    if consent == "accepted" and previous_consent != "accepted":
+        out["quota_commands"] = out["quota_command_agy"] = True
+        out["quota_command_claude"] = True
+    for key in ("quota_commands", "quota_command_agy", "quota_command_claude", "quota_command_interval_minutes"):
+        value = getattr(body, key)
+        if value is not None:
+            out[key] = value
+    if consent != "accepted":
+        for key in ("quota_commands", "quota_command_agy", "quota_command_claude"):
+            if key in out or consent == "declined":
+                out[key] = False
     if body.orchestrators is not None:
         out["orchestrators"] = body.orchestrators.model_dump()
     if body.vault_roots is not None:
