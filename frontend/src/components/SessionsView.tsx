@@ -45,6 +45,7 @@ export function SessionsView({ onOpen, live, tick, agents = [] }: { onOpen: (k: 
   const loading = loadedKey !== queryKey
   const lang = useLang()
   const hasComp = rows.some((s) => (s.compactions ?? 0) > 0)
+  const hasFilters = Boolean(q.trim() || provider || day || origin || kind === 'subagent')
 
   /** The address keeps the mode (#/history/live), so "See in History" and a reload open it live. */
   const setLive = (on: boolean) => {
@@ -180,40 +181,44 @@ export function SessionsView({ onOpen, live, tick, agents = [] }: { onOpen: (k: 
         <input type="date" lang={lang} value={day} onChange={(e) => setDay(e.target.value)} aria-label={t('history.day')} title={day ? fmtDay(day, true) : t('history.day')} />
         {loading && <span className="muted small">{t('common.loadingInline')}</span>}
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>{t('history.activity')}</th><th>{t('history.computer')}</th><th>{t('nav.agent')}</th><th>{t('history.projectTitle')}</th><th>{t('history.model')}</th>
-            <th className="num">{t('history.initial')}</th><th className="num">{t('history.peak')}</th><th className="num">{t('history.output')}</th>
-            {hasComp && <th className="num" title={t('history.compactions')}>{t('history.compactionsShort')}</th>}<th className="num">{t('history.eventsShort')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((s) => {
-            const proj = projectName(s.project)
-            const fullTitle = s.display_title ? `${proj} · ${s.display_title}` : proj
-            const peakPct = contextPct(s.peak_context, s.max_context_tokens)
-            return (
-              <tr key={s.session_key} className={live && fresh.has(s.session_key) ? 'hfresh' : undefined} onClick={() => onOpen(s.session_key)}>
-                <td className="hdate" title={clock(s.last_at)}>{clockShort(s.last_at)}</td>
-                <td><OriginBadge origin={s.origin} /> <HarnessBadges session={s} /></td>
-                <td><span className="ptag" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span></td>
-                <td className="ellipsis htitle" title={fullTitle}>{(s.agent_kind === 'subagent' || s.link_kind === 'subagent' || agents.some((a) => a.thread_id === s.t3_thread_id && a.relation === 'subagent')) && <SubagentMark parent={agents.find((a) => a.thread_id === s.t3_thread_id)?.parent_title || rows.find((p) => p.session_key === s.parent_session_key)?.display_title} parentKey={s.parent_session_key} />} <span className="hproj">{proj}</span>{s.display_title ? <> · {s.display_title}</> : null}</td>
-                <td className="mono small" title={s.model ?? undefined}>{shortModel(s.model)}</td>
-                <td className="num">{fmtTokens(s.initial_context)}</td>
-                <td className="num" style={{ color: contextColor(peakPct) }}
-                  title={s.max_context_tokens ? `${fmtTokens(s.peak_context)} / ${fmtTokens(s.max_context_tokens)}` : undefined}>
-                  {fmtTokens(s.peak_context)}
-                  {peakPct != null && <small className="muted"> ({peakPct}%)</small>}
-                </td>
-                <td className="num">{fmtTokens(s.output_tokens)}</td>
-                {hasComp && <td className="num">{s.compactions || ''}</td>}
-                <td className="num">{fmtInt(s.event_count)}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      {rows.length === 0 ? (!loading && (
+        <p className="muted small pad" role="status">{t(hasFilters ? 'history.emptyFiltered' : 'history.empty')}</p>
+      )) : (
+        <table>
+          <thead>
+            <tr>
+              <th>{t('history.activity')}</th><th>{t('history.computer')}</th><th>{t('nav.agent')}</th><th>{t('history.projectTitle')}</th><th>{t('history.model')}</th>
+              <th className="num">{t('history.initial')}</th><th className="num">{t('history.peak')}</th><th className="num">{t('history.output')}</th>
+              {hasComp && <th className="num" title={t('history.compactions')}>{t('history.compactionsShort')}</th>}<th className="num">{t('history.eventsShort')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((s) => {
+              const proj = projectName(s.project)
+              const fullTitle = s.display_title ? `${proj} · ${s.display_title}` : proj
+              const peakPct = contextPct(s.peak_context, s.max_context_tokens)
+              return (
+                <tr key={s.session_key} className={live && fresh.has(s.session_key) ? 'hfresh' : undefined} onClick={() => onOpen(s.session_key)}>
+                  <td className="hdate" title={clock(s.last_at)}>{clockShort(s.last_at)}</td>
+                  <td><OriginBadge origin={s.origin} /> <HarnessBadges session={s} /></td>
+                  <td><span className="ptag" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span></td>
+                  <td className="ellipsis htitle" title={fullTitle}>{(s.agent_kind === 'subagent' || s.link_kind === 'subagent' || agents.some((a) => a.thread_id === s.t3_thread_id && a.relation === 'subagent')) && <SubagentMark parent={agents.find((a) => a.thread_id === s.t3_thread_id)?.parent_title || rows.find((p) => p.session_key === s.parent_session_key)?.display_title} parentKey={s.parent_session_key} />} <span className="hproj">{proj}</span>{s.display_title ? <> · {s.display_title}</> : null}</td>
+                  <td className="mono small" title={s.model ?? undefined}>{shortModel(s.model)}</td>
+                  <td className="num">{fmtTokens(s.initial_context)}</td>
+                  <td className="num" style={{ color: contextColor(peakPct) }}
+                    title={s.max_context_tokens ? `${fmtTokens(s.peak_context)} / ${fmtTokens(s.max_context_tokens)}` : undefined}>
+                    {fmtTokens(s.peak_context)}
+                    {peakPct != null && <small className="muted"> ({peakPct}%)</small>}
+                  </td>
+                  <td className="num">{fmtTokens(s.output_tokens)}</td>
+                  {hasComp && <td className="num">{s.compactions || ''}</td>}
+                  <td className="num">{fmtInt(s.event_count)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
       </section>
     </div>
   )

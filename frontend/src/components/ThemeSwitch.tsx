@@ -28,13 +28,16 @@ export function ThemeSwitch() {
     const outside = (event: PointerEvent) => {
       if (!container.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false)
     }
+    const close = () => setOpen(false)
     document.addEventListener('pointerdown', outside)
     window.addEventListener('resize', position)
     window.addEventListener('scroll', position, true)
+    window.addEventListener('hashchange', close)
     return () => {
       document.removeEventListener('pointerdown', outside)
       window.removeEventListener('resize', position)
       window.removeEventListener('scroll', position, true)
+      window.removeEventListener('hashchange', close)
     }
   }, [open])
 

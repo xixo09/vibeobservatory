@@ -327,3 +327,28 @@ def test_consent_migration_accept_and_revoke(tmp_path, account, monkeypatch):
     monkeypatch.setattr(commands, "run_command", blocked)
     manager._worker(account, NOW, cfg)
     blocked.assert_not_called()
+
+
+def test_accept_consent_preserves_explicit_false_switches(tmp_path, monkeypatch):
+    merged = settings.merge({}, settings.SettingsIn(
+        quota_commands_consent="accepted", quota_commands=True, quota_command_claude=False, quota_command_agy=True))
+    assert merged["quota_commands_consent"] == "accepted"
+    assert merged["quota_commands"] is True
+    assert merged["quota_command_claude"] is False
+    assert merged["quota_command_agy"] is True
+
+    master_off = settings.merge({"quota_commands_consent": "declined"}, settings.SettingsIn(
+        quota_commands_consent="accepted", quota_commands=False, quota_command_claude=True, quota_command_agy=False))
+    assert master_off["quota_commands"] is False
+    assert master_off["quota_command_claude"] is True
+    assert master_off["quota_command_agy"] is False
+
+    cfg = Config(data_dir=tmp_path, t3_dir=tmp_path / "no-t3", discover_t3=False,
+                 discover_standalone=False, discover_env=False, discover_detected=False)
+    monkeypatch.setattr(settings, "discover_agents", lambda *args, **kwargs: [])
+    saved_view = settings.save(tmp_path, settings.SettingsIn(
+        quota_commands_consent="accepted", quota_commands=True, quota_command_claude=False, quota_command_agy=True), cfg)
+    assert saved_view["quota_commands_consent"] == "accepted"
+    assert saved_view["quota_commands"] is True
+    assert saved_view["quota_command_claude"] is False
+    assert saved_view["quota_command_agy"] is True

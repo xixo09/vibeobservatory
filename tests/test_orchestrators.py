@@ -195,7 +195,9 @@ def test_selector_auto_manual_save_and_absence(setup, monkeypatch):
     assert ingest_herdr.refresh(con) == {"status": "disabled"}
     assert ingest_t3.refresh(con)["t3"] == "missing"
     cfg.orca_dir.mkdir()
-    assert h.enabled(cfg, "orca")
+    assert not h.detected(cfg, "orca") and not h.enabled(cfg, "orca")
+    (cfg.orca_dir / "agent-session-domain.db").touch()
+    assert h.detected(cfg, "orca") and h.enabled(cfg, "orca")
     cfg.orchestrators_mode, cfg.orchestrators_enabled = "manual", ["herdr"]
     assert not h.enabled(cfg, "orca") and h.enabled(cfg, "herdr")
     monkeypatch.setattr(CONFIG, "orchestrators_mode", "manual")
@@ -291,12 +293,32 @@ def test_no_inference_for_observed_session_or_invalid_native_hint(setup):
     assert not con.execute("SELECT 1 FROM session_orchestrator_links").fetchone()
 
 
+def test_detected_requires_marker_file(setup):
+    cfg, _con = setup
+    for name in h.NAMES:
+        h.data_path(cfg, name).mkdir(parents=True, exist_ok=True)
+    for name in h.NAMES:
+        assert not h.detected(cfg, name)
+        assert not h.enabled(cfg, name)
+    assert all(not item["detected"] and not item["enabled"] for item in h.view(cfg)["available"])
+    assert all(not item["detected"] and not item["enabled"] for item in server._fleet_sources())
+    for name, marker in (("t3", "settings.json"), ("orca", "agent-hooks/last-status.db"), ("herdr", "session.json")):
+        path = h.data_path(cfg, name) / marker
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    for name in h.NAMES:
+        assert h.detected(cfg, name)
+        assert h.enabled(cfg, name)
+    assert all(item["detected"] and item["enabled"] for item in h.view(cfg)["available"])
+    assert all(item["detected"] and item["enabled"] for item in server._fleet_sources())
+
+
 def test_unavailable_or_malformed_sources_degrade(setup):
     cfg, con = setup
     cfg.orca_dir.mkdir()
     cfg.herdr_dir.mkdir()
-    assert ingest_orca.refresh(con)["links"] == 0
-    assert ingest_herdr.refresh(con)["links"] == 0
+    assert ingest_orca.refresh(con) == {"status": "disabled"}
+    assert ingest_herdr.refresh(con) == {"status": "disabled"}
     (cfg.orca_dir / "agent-session-domain.db").write_bytes(b"not a sqlite database")
     assert ingest_orca.refresh(con)["degraded"] == ["agent-session-domain.db"]
     f = herdr(cfg)

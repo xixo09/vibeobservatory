@@ -6,6 +6,7 @@ import { rateParts, setCurrency, useCurrency } from '../currency'
 import type { Currency } from '../currency'
 import { fmtDay, fmtDayLong, fmtInt, fmtMoney, fmtMonth, t, tn } from '../i18n'
 import { projectName } from '../project'
+import { href } from '../route'
 import type { FxRate, ModelCost, StatsBucket, StatsBucketKind, StatsModelRow, StatsResponse } from '../types'
 import { Kpi, Panel } from './FleetView'
 import { ProjectMonogram } from './ProjectHeader'
@@ -319,6 +320,7 @@ export function StatsView({ section, now }: { section?: 'quota'; now: number }) 
   const byProvider = data?.by_provider ?? []
   const maxCat = Math.max(1, ...categories.map((c) => c.n))
   const maxProj = Math.max(1, ...byProject.map((p) => p.output_tokens))
+  const emptyHistory = !!data && !origin && data.totals.sessions === 0 && data.totals.events === 0 && data.totals.responses === 0
 
   return (
     <div className="page stats-page">
@@ -351,6 +353,11 @@ export function StatsView({ section, now }: { section?: 'quota'; now: number }) 
 
       {data && (
         <>
+          {emptyHistory && (
+            <p className="notice" role="status">
+              {t('stats.emptyHistory')} <a className="link" href={href({ view: 'settings' })}>{t('nav.settings')}</a>.
+            </p>
+          )}
           <div className="kpis">
             <Kpi label={t('stats.outputTokens')} value={fmtTokens(data.totals.output_tokens)}
               sub={data.totals.reasoning_tokens ? t('stats.inclReasoning', { n: fmtTokens(data.totals.reasoning_tokens) }) : tn('common.responses', data.totals.responses, { n: fmtInt(data.totals.responses) })} />
@@ -363,7 +370,7 @@ export function StatsView({ section, now }: { section?: 'quota'; now: number }) 
             <Kpi label={t('stats.events')} value={fmtInt(data.totals.events)} sub={t('stats.since', { date: fmtDay(data.since, true) })} />
           </div>
 
-          <QuotaDetail quota={quota} now={now} />
+          <QuotaDetail quota={quota} now={now} showEmpty={section === 'quota'} />
 
           <Panel title={t('stats.daily')} right={
             <div className="seg" role="group" aria-label={t('stats.metricLabel')}>
