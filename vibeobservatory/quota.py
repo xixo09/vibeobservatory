@@ -335,8 +335,12 @@ def claude_account_key(home: Path, cfg) -> str | None:
         file = home / ".claude.json"
         if not file.is_file() and paths.same_file_key(home) == paths.same_file_key(Path.home() / ".claude"):
             file = Path.home() / ".claude.json"  # native default home uses the sibling config file
-        return pick(json.loads(file.read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError, AttributeError):
+        with file.open(encoding="utf-8") as stream:
+            # Drop every other field (email, API keys...) while parsing: only oauthAccount.accountUuid survives.
+            doc = json.load(stream, object_pairs_hook=lambda pairs: {
+                k: v for k, v in pairs if k in ("oauthAccount", "accountUuid")})
+        return pick(doc)
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         return None
 
 

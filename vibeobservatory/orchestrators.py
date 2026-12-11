@@ -147,9 +147,12 @@ def link(provider, sid, context_id, source, relation="associated") -> dict | Non
 
 
 def persist(con, name: str, contexts: list[dict], links: list[dict]) -> dict:
-    """Keep observed history; replace heuristic links so ambiguity on a later import cannot survive.
+    """Keep observed history, and keep an inferred link until something contradicts it.
 
-    A cwd match needs a provider, a timestamp within 120s and exactly one candidate on BOTH sides.
+    A cwd match needs a provider, a timestamp within 120s and exactly one candidate on BOTH sides. The
+    timestamp moves with later state changes, so a guess made once is kept while it stays unambiguous
+    (re-checked around the linked session's own start); it is dropped when another session matches,
+    when the context gets an explicit id or when the session is observed in another context.
     An explicit id that is not imported yet must never fall back to a different session with the same cwd.
     """
     now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
@@ -161,14 +164,30 @@ def persist(con, name: str, contexts: list[dict], links: list[dict]) -> dict:
         con.execute("INSERT INTO orchestrator_contexts (orchestrator," + ",".join(cols) + ",active)"
                     " VALUES (?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(orchestrator,context_id) DO UPDATE SET "
                     + ",".join(f"{k}=excluded.{k}" for k in cols[1:]) + ",active=1", (name, *(c.get(k) for k in cols)))
-    con.execute("DELETE FROM session_orchestrator_links WHERE orchestrator=? AND evidence='inferred'", (name,))
     explicit = {x["context_id"] for x in links}
+    explicit.update(c["context_id"] for c in contexts if c.get("native_hint") and c.get("context_id"))
     observed_sessions = {(x["provider"], x["native_id"]) for x in links}
     observed_sessions.update(tuple(r) for r in con.execute(
         "SELECT provider,native_id FROM session_orchestrator_links WHERE orchestrator=? AND evidence='observed'", (name,)))
+    kept_contexts: set[str] = set()
+    kept_sessions: set[tuple] = set()
+    for provider, sid, cid in con.execute("SELECT provider,native_id,context_id FROM session_orchestrator_links"
+                                          " WHERE orchestrator=? AND evidence='inferred'", (name,)).fetchall():
+        rivals = con.execute(
+            "SELECT COUNT(DISTINCT o.native_id) FROM sessions s JOIN sessions o ON o.provider=s.provider"
+            " AND o.agent_kind='main' AND o.cwd=s.cwd AND o.native_id IS NOT NULL"
+            " AND ABS((julianday(o.started_at)-julianday(s.started_at))*86400)<=240"
+            " WHERE s.provider=? AND s.native_id=? AND s.agent_kind='main'", (provider, sid)).fetchone()[0]
+        if cid in explicit or (provider, sid) in observed_sessions or rivals != 1:
+            con.execute("DELETE FROM session_orchestrator_links WHERE orchestrator=? AND evidence='inferred'"
+                        " AND provider=? AND native_id=? AND context_id=?", (name, provider, sid, cid))
+        else:
+            kept_contexts.add(cid)
+            kept_sessions.add((provider, sid))
     guesses: list[dict] = []
     for c in contexts:
-        if c.get("context_id") in explicit or c.get("native_hint") or c.get("agent") not in ("claude", "codex") or not c.get("state_at"):
+        if (c.get("context_id") in explicit or c.get("context_id") in kept_contexts or c.get("native_hint")
+                or c.get("agent") not in ("claude", "codex") or not c.get("state_at")):
             continue
         cwd = c.get("cwd") or c.get("worktree")
         if not cwd:
@@ -180,7 +199,7 @@ def persist(con, name: str, contexts: list[dict], links: list[dict]) -> dict:
         ids = {r[0] for r in candidates}
         if len(ids) == 1:
             sid = ids.pop()
-            if (c["agent"], sid) in observed_sessions:
+            if (c["agent"], sid) in observed_sessions or (c["agent"], sid) in kept_sessions:
                 continue
             item = link(c["agent"], sid, c["context_id"], "cwd_time")
             if item:

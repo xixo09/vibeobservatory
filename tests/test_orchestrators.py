@@ -268,6 +268,11 @@ def test_disabled_t3_leaves_fleet_and_sessions(setup, monkeypatch):
     fleet = server._fleet(60)
     assert [a["thread_id"] for a in fleet["agents"]] == ["thread-a"] and fleet["projects"]
     assert server.session_detail("claude:native-a", limit=10)["session"]["t3_thread_id"] == "thread-a"
+
+    def stats_project():
+        return {r["session_key"]: r["project"] for r in server.db().execute(server.STATS_SESSIONS_SQL)}["claude:native-a"]
+
+    assert stats_project() == "Demo project"
     monkeypatch.setattr(CONFIG, "orchestrators_mode", "manual")
     monkeypatch.setattr(CONFIG, "orchestrators_enabled", [])
     fleet = server._fleet(60)
@@ -275,6 +280,7 @@ def test_disabled_t3_leaves_fleet_and_sessions(setup, monkeypatch):
     assert [s["session_key"] for s in fleet["outside"]] == ["claude:native-a"]
     detail = server.session_detail("claude:native-a", limit=10)["session"]
     assert detail["t3_thread_id"] is None and detail["project_id"].startswith("local:")
+    assert stats_project() != "Demo project"
 
 
 def link_context(con, harness, sid, context_id, worktree):
@@ -427,3 +433,15 @@ def test_context_respects_client_labels_and_excluded_paths(setup, monkeypatch):
     monkeypatch.setattr(CONFIG, "exclude_markers", ["HiddenProject"])
     excluded = h.context("panel-b", worktree="/work/HiddenProject", cwd="/work/HiddenProject", label="HiddenProject")
     assert "HiddenProject" not in repr(excluded)
+
+
+def test_inferred_link_survives_later_state_changes(setup):
+    cfg, con = setup
+    f = herdr(cfg, {"0": {"cwd": "/demo/tree", "managed_agent_kind": "claude"}})
+    session(con, "only", cwd="/demo/tree")
+    ingest_herdr.refresh(con)
+    assert len(h.session_links(con, "claude", "only")) == 1
+    os.utime(f, (EPOCH + 3600, EPOCH + 3600))  # Herdr rewrites session.json an hour later
+    ingest_herdr.refresh(con)
+    links = h.session_links(con, "claude", "only")
+    assert len(links) == 1 and links[0]["evidence"] == "inferred"
