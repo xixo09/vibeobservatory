@@ -343,12 +343,16 @@ def _is_local_host(host: str) -> bool:
 
 
 _SOURCE_URL_RX = re.compile(r"(?i)\bhttps?://([a-z0-9.-]+\.[a-z]{2,})(?::\d+)?")
-_SOURCE_SKIP = ("images.openai.com", "encrypted-tbn", "gstatic.com", "googleusercontent.com")
+_SOURCE_SKIP = ("images.openai.com", "encrypted-tbn", "gstatic.com", "googleusercontent.com", "vertexaisearch.cloud.google.com")
+# Antigravity's search results: '[lasexta.com](https://vertexaisearch.cloud.google.com/grounding-api-redirect/...)'.
+_REDIRECT_LINK_RX = re.compile(r"(?i)\[([a-z0-9.-]+\.[a-z]{2,})\]\(https?://vertexaisearch\.cloud\.google\.com/[^)\s]*\)")
 MAX_SOURCES = 12
 
 
 def web_sources(values) -> list[str]:
     """Distinct domains, in order, from result text or from a list of domains/URLs (at most MAX_SOURCES)."""
+    if isinstance(values, str):
+        values = _REDIRECT_LINK_RX.sub(lambda m: f"https://{m[1]}/", values)
     found = _SOURCE_URL_RX.findall(values) if isinstance(values, str) else [
         (_SOURCE_URL_RX.findall(v) or [v])[0] for v in values if isinstance(v, str) and v]
     out: list[str] = []
