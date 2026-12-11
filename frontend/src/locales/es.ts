@@ -668,7 +668,7 @@ export const es: Record<keyof typeof en, string> = {
   'quota.claudeCommand': 'Consultar Claude con /usage',
   'quota.commandInterval': 'Minutos mínimos entre consultas (al menos 5)',
   'quota.commandsHelp': 'Solo para cuentas usadas en las últimas 24 h con datos de hace más de 30 min. Claude se ejecuta con --settings \'{"disableAllHooks":true}\' para no disparar tus hooks; agy usage no abre sesión y Codex se lee de sus registros.',
-  'quota.consentHelp': 'Al aceptar, Observatory comprobará el consumo en segundo plano mediante los comandos oficiales de cada herramienta (claude -p "/usage" --no-session-persistence, con los hooks desactivados en esa llamada, y agy usage), sin gastar tokens del modelo ni leer credenciales. Si hay T3, se usa su caché y no se lanza ningún comando. La cuota de Codex se lee de sus registros locales.',
+  'quota.consentHelp': 'Al aceptar, Observatory comprobará el consumo en segundo plano mediante los comandos oficiales de cada herramienta (claude -p "/usage" --no-session-persistence, con los hooks desactivados en esa llamada, y agy usage), sin gastar tokens del modelo ni leer credenciales. Si hay T3, se usa su caché y solo se lanza un comando cuando su dato tiene más de 30 minutos. La cuota de Codex se lee de sus registros locales.',
   'quota.consentAccepted': 'Consulta de consumos aceptada',
   'quota.consentDeclined': 'Consulta de consumos rechazada; todos los interruptores están deshabilitados',
   'quota.consentUnknown': 'Consulta de consumos sin aceptar; no se ejecutará ningún comando',

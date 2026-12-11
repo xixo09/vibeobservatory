@@ -18,7 +18,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import paths
-from .quota import STALE_SECONDS, Account, Reading, _iso, _num, _parse, make_window, window_group
+from .quota import Account, Reading, _is_stale, _iso, _num, _parse, make_window, window_group
 from .sqlite_reader import sqlite_uri
 
 TIMEOUT_SECONDS = 30
@@ -132,10 +132,7 @@ def commands_enabled(cfg) -> bool:
     policy = _policy(cfg)
     if policy.get("quota_commands_consent") != "accepted":
         return False
-    from .orchestrators import data_path, enabled
-    # data_path applies OBSERVATORY_PATH_MAP: a raw path could miss a mapped T3 and fail open.
-    if enabled(cfg, "t3") and (data_path(cfg, "t3") / "settings.json").is_file():
-        return False
+    # With T3 present its fresh cache wins in quota.collect(); commands only cover readings it left stale.
     return policy.get("quota_commands") is not False
 
 
@@ -285,7 +282,7 @@ class CommandManager:
                           key=lambda r: r.checked_at or "", default=fallback)
             checked = _parse(reading.checked_at) if reading else None
             attempt = _parse(entry.get("attempt_at"))
-            stale = checked is None or (now - checked).total_seconds() > STALE_SECONDS
+            stale = checked is None or _is_stale(reading, now)
             due = attempt is None or (now - attempt).total_seconds() >= max(5, cfg.quota_command_interval_minutes) * 60
             if (allowed and stale and due and not entry.get("disabled") and command_home(account)
                     and account.id not in self.running and len(self.running) < MAX_WORKERS and active(account, rows, now)):
