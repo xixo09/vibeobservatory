@@ -174,8 +174,17 @@ export function fleetGraph(data: AgentsResponse, now: number): GraphAgent[] {
   return out
 }
 
-/** Focus mode: one thread → its subagents (finished ones batched) → resources; delegated threads follow it. */
+/** Focus mode: one thread → its subagents (finished ones batched) → resources; delegated threads follow it.
+ * `s:<session_key>` focuses a session with no T3 thread (CLI, desktop app, Orca or Herdr) and its subagents. */
 export function focusGraph(data: AgentsResponse, threadId: string, now: number): GraphAgent[] {
+  if (threadId.startsWith('s:')) {
+    const s = data.outside.find((x) => `s:${x.session_key}` === threadId)
+    if (!s) return []
+    const g = sessionToGraph(s, now)
+    const kids = s.children ?? []
+    if (kids.length) g.subs = childCounts(kids)
+    return [g, ...batchChildren(kids, g.id, g.project)]
+  }
   const { threads } = visibleThreads(data)
   const root = threads.find((a) => a.thread_id === threadId) ?? data.agents.find((a) => a.thread_id === threadId)
   if (!root) return []

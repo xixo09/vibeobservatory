@@ -212,7 +212,8 @@ export interface AgentsResponse {
   minutes: number
   today: { output_tokens: number; input_tokens: number; responses: number }
   agents: AgentThread[]
-  outside: SessionSummary[]
+  /** Sessions with no open T3 thread; `children` is filled only when the map focuses one of them. */
+  outside: (SessionSummary & { children?: ChildAgent[] })[]
 }
 
 export interface ProjectSummary {

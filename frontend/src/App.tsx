@@ -23,6 +23,7 @@ import { Palette } from './components/Palette'
 import { SessionsView } from './components/SessionsView'
 import { Sidebar } from './components/Sidebar'
 import { StatsView } from './components/StatsView'
+import { projectName } from './project'
 import { go, useRoute } from './route'
 import { useAlerts } from './status'
 import { useObservatory } from './useObservatory'
@@ -68,6 +69,7 @@ function MapPage({ data, now, minutes, threadId }: { data: AgentsResponse; now: 
     const kids = new Set(data.agents.flatMap((a) => a.children.map((c) => c.thread_id).filter(Boolean)))
     return data.agents.filter((a) => !a.snoozed && !kids.has(a.thread_id) && !(a.parent_thread && data.agents.some((p) => p.thread_id === a.parent_thread)))
       .map((a) => ({ id: a.thread_id, title: `${a.title} · ${a.project}` }))
+      .concat(data.outside.map((s) => ({ id: `s:${s.session_key}`, title: `${s.display_title || s.agent_label} · ${projectName(s.project)}` })))
   }, [data])
   const focus = { value: threadId, options, onChange: (id: string) => go({ view: 'map', threadId: id || undefined }) }
 

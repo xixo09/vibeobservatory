@@ -545,3 +545,33 @@ def test_codex_folder_only_and_antigravity_fts_fallback_and_subagent_activity_re
     assert hist[f"codex:{tid_folder}"]["archived_evidence"] == "observed"
     assert hist[f"gemini:{cid_fts}"]["archived"] is True
     assert hist[f"gemini:{cid_fts}"]["archived_evidence"] == "observed"
+
+
+def test_map_focuses_a_session_outside_t3_with_its_subagents(env) -> None:
+    con: sqlite3.Connection = env["con"]
+    store: Store = env["store"]
+    claude_home: Path = env["claude_home"]
+    t_chat = datetime.now(timezone.utc) - timedelta(minutes=2)
+    sid = "0f0e0d0c-0b0a-4909-8807-060504030201"
+    transcript = claude_home / "projects" / "demo" / f"{sid}.jsonl"
+    _write_jsonl(transcript, [{"type": "user", "uuid": "u1", "timestamp": server.iso(t_chat), "cwd": r"C:\work\demo",
+                               "message": {"content": "hola"}}])
+    sub_file = claude_home / "projects" / "demo" / sid / "subagents" / "agent-sub1.jsonl"
+    _write_jsonl(sub_file, [{"type": "user", "isSidechain": True, "uuid": "su1", "cwd": r"C:\work\demo",
+                             "timestamp": server.iso(t_chat + timedelta(seconds=3)), "message": {"content": "subtask"}}])
+    (claude_home / "session-env" / sid).mkdir(parents=True)
+    local_registry.refresh(con)
+    ingest_claude.ingest_file(store, "claude", str(transcript))
+    ingest_claude.ingest_file(store, "claude", str(sub_file))
+    store.refresh_stats(store.pop_touched())
+    con.commit()
+
+    fleet = server.resource_map(minutes=30)
+    assert [s["session_key"] for s in fleet["outside"]] == [f"claude:{sid}"]
+    assert fleet["outside"][0]["children"] == []  # children only when focused
+
+    focused = server.resource_map(minutes=30, thread=f"s:claude:{sid}")
+    assert focused["agents"] == []
+    assert [s["session_key"] for s in focused["outside"]] == [f"claude:{sid}"]
+    assert [c["session_key"] for c in focused["outside"][0]["children"]] == [f"claude:{sid}/sub1"]
+    assert server.resource_map(minutes=30, thread="s:claude:missing")["outside"] == []
