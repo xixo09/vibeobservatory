@@ -153,6 +153,16 @@ class Store:
             self.notify({"type": "result", "session_key": session_key, "tool_use_id": tool_use_id,
                          "result_chars": result_chars, "is_error": bool(is_error)})
 
+    def set_sources(self, session_key: str, tool_use_id: str, text: str) -> None:
+        """Domains a web search returned, from its result text (only domains are kept, never the content)."""
+        from .classify import web_sources  # late: classify pulls in the whole config
+        domains = web_sources(text)
+        if domains:
+            self.con.execute(
+                "UPDATE events SET detail = json_set(COALESCE(detail, '{}'), '$.sources', json(?))"
+                " WHERE source_ref = ? AND kind = 'web_search' AND json_extract(detail, '$.sources') IS NULL",
+                (json.dumps(domains), f"{session_key}:{tool_use_id}"))
+
     # ---- usage ----------------------------------------------------------
     def add_usage(self, session_key: str, response_id: str, ts: str, model: str | None, input_tokens: int,
                   cache_read: int, cache_write: int, output: int, reasoning: int, context: int) -> None:

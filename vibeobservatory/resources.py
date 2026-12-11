@@ -104,6 +104,9 @@ def _host(url: str) -> str:
 
 _ARG_TRIM = "'\"`),;]}*"
 _PROGRAM_RX = re.compile(r"(?i)\.(exe|cmd|bat|com)$")
+# Hidden from the map (kept in the history): Antigravity's spilled tool outputs and Claude Desktop's turn MCP.
+_AGENT_SPILL_RX = re.compile(r"(?i)[\\/]brain[\\/][^\\/]+[\\/]\.system_generated[\\/]")
+INTERNAL_MCP_SERVERS = {"ccd_turn"}
 _SYSTEM_RX = re.compile(r"(?i)^[a-z]:\\(windows|program( files( \(x86\))?)?|programdata)(\\|$)|^/(?:dev|proc|sys|bin|sbin|usr|lib|lib32|lib64|boot|run)(?:/|$)")
 
 
@@ -614,7 +617,8 @@ def session_resources(con, key: str, cutoff: str = "", cwd: str | None = None, u
                json_extract(detail, '$.skill_reads') AS skill_reads, json_extract(detail, '$.exit_code') AS exit_code,
                json_extract(detail, '$.memory_touches') AS memory_touches,
                json_extract(detail, '$.vault_indexer') AS vault_indexer,
-               json_extract(detail, '$.memory_type') AS memory_type
+               json_extract(detail, '$.memory_type') AS memory_type,
+               MAX(json_extract(detail, '$.sources')) AS sources
         FROM events WHERE session_key = ? AND ts >= ? AND ts <= ? AND target IS NOT NULL AND target != ''
           AND kind IN ({marks}) {"AND " + RESOLVED_SPAWN_SQL if dedup else ""}
         GROUP BY kind, category, target, evidence, server, mtool, skill_reads, exit_code,
@@ -650,6 +654,8 @@ def session_resources(con, key: str, cutoff: str = "", cwd: str | None = None, u
                     "sz": 0 if ev else (row["sz"] or 0), **extra})
 
     def add_file(path: str, op: str, row, ev: str | None = None, item: str | None = None) -> None:
+        if _AGENT_SPILL_RX.search(path):
+            return  # the agent rereading its own truncated tool output, not a file of the user
         if item is None:
             t = _file_touch(path, cwd, op)
             if not t:
@@ -718,6 +724,8 @@ def session_resources(con, key: str, cutoff: str = "", cwd: str | None = None, u
         elif kind == "mcp":
             server = row["server"] or target.split(".", 1)[0]
             tool = row["mtool"] or target[len(server) + 1:]
+            if server in INTERNAL_MCP_SERVERS:
+                continue  # the app's own plumbing, not a source the agent consulted
             add("mcp", server, tool, "call", row)
         elif dedup and kind == "agent_message" and target in subs:
             continue  # a message to a child already drawn in the hierarchy
@@ -733,6 +741,9 @@ def session_resources(con, key: str, cutoff: str = "", cwd: str | None = None, u
             add("internet", _host(target), target, "fetch", row)
         elif kind == "web_search":
             add("internet", "web_search", target, "search", row)
+            # Domains the search returned: seen in its results, not opened (opening a page is a fetch).
+            for domain in json.loads(row["sources"]) if row["sources"] else ():
+                add("internet", domain, target, "result", row, ev=row["evidence"])
         elif kind == "hook":
             add("hook", paths.basename(target) or target, row["mtool"] or "", "run", row)
         elif kind == "shell":

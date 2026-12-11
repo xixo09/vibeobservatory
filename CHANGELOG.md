@@ -12,6 +12,8 @@
 - Sessions archived in their own app leave the fleet and the open threads, and stay in History and Metrics: Claude Desktop (`isArchived` in its session metadata), Codex CLI and app (`archived_sessions/` and the `threads.archived` column of `state_*.sqlite`), and Antigravity app, IDE and CLI (`annotations/<id>.pbtxt`, with `conversation_summaries.db` as fallback). Read only, checked every 10 seconds; unarchiving or newer activity brings the session back, and subagents follow their thread.
 - Desktop chats started without a project (the Codex app's `Documents/Codex/<date>/<slug>` folders and Claude Desktop's `scratch-workspaces`) are grouped under «No project» instead of a made-up project per chat; existing sessions are relabelled on startup.
 - Codex sessions take the thread name the Codex CLI or app shows (`session_index.jsonl`), including later renames.
+- Web searches keep the domains their results returned (Claude, Codex and Antigravity; domains only, never the content), shown on the map's Internet card as «in search results». A Codex page open or find-in-page is a fetch of that URL, and a Codex call with several searches keeps all of them.
+- The map hides plumbing: Antigravity rereading its own truncated tool outputs (`.system_generated`) and Claude Desktop's internal `ccd_turn` MCP server (both stay in the history).
 - The map can focus any open session, not only T3 threads: CLI and desktop-app sessions and those launched from Orca or Herdr, each with its subagents (from the selector or by clicking the node).
 - Quota views show the source and age of each reading, and the homes behind each account. Claude homes sharing an account are grouped within the same environment only (Windows and WSL stay separate).
 

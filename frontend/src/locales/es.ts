@@ -91,6 +91,7 @@ export const es: Record<keyof typeof en, string> = {
   'op.load': 'carga',
   'op.call': 'llama',
   'op.fetch': 'abre',
+  'op.result': 'en resultados de búsqueda',
   'op.run': 'ejecuta',
   'op.delegate': 'delega',
   'op.spawn': 'lanza',

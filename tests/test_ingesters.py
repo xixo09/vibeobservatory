@@ -322,9 +322,36 @@ def test_codex_open_and_find_in_page_are_fetches(tmp_path: Path) -> None:
     ])
     ingest_codex.ingest_file(store, str(rollout))
     rows = [tuple(r) for r in con.execute("SELECT kind, target, detail FROM events WHERE kind LIKE 'web%' ORDER BY ts")]
-    assert rows == [("web_search", "codex windows", '{"results": 1}'),
+    assert rows == [("web_search", "codex windows", '{"results": 1, "sources": ["example.com"]}'),
                     ("web_fetch", "https://example.com/docs", '{"results": 1}'),
                     ("web_fetch", "https://example.com/policy", '{"results": 1, "pattern": "Restricted"}')]
+    con.close()
+
+
+def test_web_search_sources_and_hidden_plumbing(tmp_path: Path) -> None:
+    from vibeobservatory import classify as C
+    from vibeobservatory import resources as R
+
+    assert C.web_sources('Links: [{"url":"https://www.infobae.com/a"},{"url":"https://infobae.com/b"},'
+                         '{"url":"http://localhost:8765/x"},{"url":"https://es-us.noticias.yahoo.com/n"}]') == \
+        ["infobae.com", "es-us.noticias.yahoo.com"]
+    con = init_db(tmp_path / "obs.sqlite")
+    store = Store(con)
+    key = "claude:s1"
+    store.upsert_session(key, "2026-12-11T10:00:00.000Z", provider="claude", profile="claude", cwd=r"C:\work\demo")
+    store.add_event(key, "2026-12-11T10:00:01.000Z", "web_search", "internet", "claude_jsonl", f"{key}:t1",
+                    tool="WebSearch", target="noticias", tool_use_id="t1")
+    store.set_sources(key, "t1", 'Links: [{"title":"a","url":"https://www.infobae.com/x"}]')
+    store.set_sources(key, "t1", "https://other.example.org/")  # first result wins
+    store.add_event(key, "2026-12-11T10:00:02.000Z", "mcp", "mcp", "claude_jsonl", f"{key}:t2",
+                    tool="mcp__ccd_turn__update_plan", target="ccd_turn.update_plan",
+                    detail={"server": "ccd_turn", "tool": "update_plan"})
+    store.add_event(key, "2026-12-11T10:00:03.000Z", "file_read", "folder", "gemini_jsonl", f"{key}:t3",
+                    tool="read_file", target=r"C:\u\.gemini\antigravity\brain\c1\.system_generated\steps\47\output.txt")
+    con.commit()
+    res = R.session_resources(con, key, cwd=r"C:\work\demo")
+    assert [(r["g"], r["r"], r["i"], r["op"]) for r in res] == [
+        ("internet", "web_search", "noticias", "search"), ("internet", "infobae.com", "noticias", "result")]
     con.close()
 
 

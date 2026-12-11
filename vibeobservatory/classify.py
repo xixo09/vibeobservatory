@@ -342,6 +342,26 @@ def _is_local_host(host: str) -> bool:
     return h in _LOCAL_HOSTS or h.startswith("127.") or h.startswith("192.168.") or h.startswith("10.") or h.endswith(".local")
 
 
+_SOURCE_URL_RX = re.compile(r"(?i)\bhttps?://([a-z0-9.-]+\.[a-z]{2,})(?::\d+)?")
+_SOURCE_SKIP = ("images.openai.com", "encrypted-tbn", "gstatic.com", "googleusercontent.com")
+MAX_SOURCES = 12
+
+
+def web_sources(values) -> list[str]:
+    """Distinct domains, in order, from result text or from a list of domains/URLs (at most MAX_SOURCES)."""
+    found = _SOURCE_URL_RX.findall(values) if isinstance(values, str) else [
+        (_SOURCE_URL_RX.findall(v) or [v])[0] for v in values if isinstance(v, str) and v]
+    out: list[str] = []
+    for host in found:
+        h = host.lower().strip(".")
+        h = h[4:] if h.startswith("www.") else h
+        if h and "." in h and h not in out and not _is_local_host(h) and not any(s in h for s in _SOURCE_SKIP):
+            out.append(h)
+            if len(out) == MAX_SOURCES:
+                break
+    return out
+
+
 def _touches_internet(command: str) -> bool:
     hosts = [m.group(1) for m in _URL_RX.finditer(command)]
     if hosts:
