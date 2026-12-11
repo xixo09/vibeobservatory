@@ -235,7 +235,7 @@ function addItem(node: ResNode, t: Touch, agent: string, name: string) {
   it.agents.add(agent)
   if (t.i && name.endsWith(SEARCH_ITEM)) (it.pats ??= new Set()).add(t.i)
   node.items.set(name, it)
-  node.n += t.n
+  if (t.op !== 'result') node.n += t.n // a domain seen in search results is not one more access
   node.err += t.err
   if (t.last > node.last) node.last = t.last
   if (t.ev === 'observed') node.observed = true
