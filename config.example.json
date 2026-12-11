@@ -3,9 +3,9 @@
 
   "_comment": "Copy to <data dir>/config.json. Every key is optional; agent homes are auto-discovered (T3 settings.json, ~/.claude, CODEX_HOME, ~/.codex, ~/.gemini/antigravity). Paths are written as the agents see them (agent space).",
 
-  "discovery": { "t3": true, "standalone": true, "env": true },
+  "discovery": { "t3": true, "standalone": true, "env": true, "detected": true },
   "orchestrators": { "mode": "auto", "enabled": ["t3", "orca", "herdr"] },
-  "_quota_comment": "No commands run until consent is accepted in Setup/Settings. With T3 present, its cache is used and no commands run. Otherwise commands query stale (>30 min) accounts active in the last 24 h. Interval defaults to 10 min (minimum 5). Accepting enables switches; declining/revoking disables them.",
+  "_quota_comment": "No commands run until consent is accepted in Setup/Settings. Commands query accounts active in the last 24 h whose reading is stale (>30 min or a reset window); with T3 present its fresh cache is used and commands only cover stale T3 readings. Interval defaults to 10 min (minimum 5). Accepting enables switches; declining/revoking disables them.",
   "quota_commands_consent": null,
   "quota_commands": true,
   "quota_command_agy": true,

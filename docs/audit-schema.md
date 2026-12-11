@@ -18,6 +18,9 @@ Database and API reference for `0.1.x`. See [Architecture](architecture.md) for 
 | `ingest_state` | Source transcript file | File path, offset, size, modification time and line number |
 | `t3_threads`, `t3_native`, `t3_links`, `t3_subagents` | T3 thread, native session, link, native subagent | Thread title, project and status; native session id to thread; `delegated` / `app_subagent` links; subagent status |
 | `t3_projects` | Non-archived, non-deleted T3 project | `project_id`, `title`, `pinned`; refreshed from T3 without publishing workspace paths |
+| `orchestrator_contexts` | Orca worktree or Herdr pane | `orchestrator`, `context_id`, `workspace`, `worktree`, `cwd`, `pane`, `agent`, `state`, `state_at`, `label`, `active` |
+| `session_orchestrator_links` | Session linked to a context | `orchestrator`, `provider`, `native_id`, `context_id`, `relation` (`created` / `resumed` / `associated`), `evidence` (`observed` / `inferred`), `source`, `local` |
+| `local_sessions` | Claude session seen running on this machine | `native_id`, `profile`, `host`, `entrypoint`, `source` (marker that proved it), `evidence`, `first_seen`, `last_seen` |
 | `v_session_tokens` (view) | Session | `initial_context_tokens` (first request), `current_context_tokens`, `peak_context_tokens` and token totals |
 
 ### `events.kind`
@@ -104,6 +107,8 @@ How the level is learnt (`compaction_forecast.py`, cached for ten minutes):
 
 ## Data handling
 
+- Besides the database, the data directory holds `profile_ids.json` (stable profile id per home) and `quota_commands.json` (last normalized command reading, attempt time and warnings per account; no command output or credentials).
+
 - The audit schema records sizes or token counts where available for message bodies, reasoning and tool output.
 - Pattern-based redaction applies to recognized secrets in commands, URLs, queries and titles. Keep the database private.
 - Client identifiers may be preserved or replaced by opaque labels according to the scope's `label_mode`. See [Configuration](configuration.md#user-settings) for the scope fields.
@@ -144,7 +149,7 @@ SELECT kind, parent_thread, child_thread FROM t3_links;
 | `GET /api/sessions?q=&provider=&scope=&kind=&day=&origin=&limit=&offset=` | Session history |
 | `GET /api/sessions/{session_key}` | Session detail: events, usage per request, children, categories |
 | `GET /api/stats?days=&origin=` | Tokens per day and profile, events per category, and tokens per model (`by_model`) with an estimated cost at API list prices when T3's `usage-model-rates.json` is there (`pricing`; an unpriced model has `cost: null`) |
-| `GET /api/quota` | Subscription quota per enabled account: windows (`session` / `weekly` / `monthly` / `other`, by duration), reset time, reset credits and read time (`stale` when old). From T3's `caches/<instance>.json`, with Codex rollouts as fallback; read-only, no network |
+| `GET /api/quota` | Subscription quota per enabled account: windows (`session` / `weekly` / `monthly` / `other`, by duration), reset time, reset credits and read time (`stale` when old). From T3's `caches/<instance>.json` and Codex rollouts, plus consented `claude`/`agy` usage commands for stale readings (the only part that starts a process and lets the CLI contact its provider) |
 | `GET /api/config`, `GET` / `PUT /api/settings` | Display configuration; user settings (writes need a valid `Host` and `Origin`, and the session when a token is set) |
 | `GET /api/status`, `GET /healthz` | Collector, cache and T3 backend status, plus a separate unauthenticated health check |
 | `GET /auth`, `POST /auth` | Browser sign-in page and logout via GET, and token form submission via POST |

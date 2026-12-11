@@ -130,7 +130,7 @@ class Config:
     discover_env: bool = True
     discover_detected: bool = True
     orchestrators_mode: str = "auto"
-    quota_commands: bool | None = None  # None: automatic after consent, only when T3 is absent
+    quota_commands: bool | None = None  # None: automatic after consent (with T3, only for its stale readings)
     quota_commands_consent: str | None = None
     quota_command_agy: bool = True
     quota_command_claude: bool = True
