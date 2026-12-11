@@ -133,8 +133,10 @@ def _command_paths(command: str) -> list[str]:
 
 
 def _command_urls(command: str) -> list[str]:
-    urls = re.findall(r"(?i)\b(?:https?|wss?)://[^\s'\"<>|)]+", command)
-    return [u for u in dict.fromkeys(urls) if not C._is_local_host(_host(u))]
+    urls = [u.rstrip(".,;:") for u in re.findall(r"(?i)\b(?:https?|wss?)://[^\s'\"<>|)]+", command)]
+    # A host built from a variable ('http://$env:ADDR/...', '${HOST}') names no site.
+    return [u for u in dict.fromkeys(urls)
+            if not C._is_local_host(_host(u)) and not re.search(r"[$%{}]", urlsplit(u).netloc if "://" in u else u)]
 
 
 # ---- command families ---------------------------------------------------------------

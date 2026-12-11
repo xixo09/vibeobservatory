@@ -335,6 +335,11 @@ def test_web_search_sources_and_hidden_plumbing(tmp_path: Path) -> None:
     assert C.web_sources('Links: [{"url":"https://www.infobae.com/a"},{"url":"https://infobae.com/b"},'
                          '{"url":"http://localhost:8765/x"},{"url":"https://es-us.noticias.yahoo.com/n"}]') == \
         ["infobae.com", "es-us.noticias.yahoo.com"]
+    assert C.web_sources("Sources:\n[1] [lasexta.com](https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZ)\n"
+                         "[2] [rtve.es](https://vertexaisearch.cloud.google.com/grounding-api-redirect/AU2=)") == \
+        ["lasexta.com", "rtve.es"]
+    assert R._command_urls("iwr https://nodejs.org/dist/index.json; irm http://$env:ADDR/x; curl https://${HOST}/y") == \
+        ["https://nodejs.org/dist/index.json"]
     con = init_db(tmp_path / "obs.sqlite")
     store = Store(con)
     key = "claude:s1"
