@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
@@ -393,3 +394,14 @@ def test_claude_account_key_keeps_only_account_uuid(tmp_path):
     assert key and len(key) == 64
     hook = load.call_args.kwargs["object_pairs_hook"]
     assert hook([("emailAddress", "x"), ("accountUuid", "u")]) == {"accountUuid": "u"}
+
+
+def test_find_cli_falls_back_to_native_install_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(commands.shutil, "which", lambda name: None)
+    monkeypatch.setattr(commands.Path, "home", classmethod(lambda cls: tmp_path))
+    assert commands.find_cli("claude") is None
+    native = tmp_path / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
+    native.parent.mkdir(parents=True)
+    native.write_text("")
+    native.chmod(0o755)
+    assert commands.find_cli("claude") == str(native)
