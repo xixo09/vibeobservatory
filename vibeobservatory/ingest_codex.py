@@ -462,7 +462,59 @@ def ingest_file(store: Store, path: str) -> int:
     state_map = _state_archive_map(home) if home is not None else {}
     archived, archived_at = _resolve_archive_state(tid, _is_archived_rollout(path), state_map)
     store.set_archived(key, archived, archived_at, "observed")
+    if home is not None:
+        _set_title(store, key, _thread_names(home).get(tid))
     return count
+
+
+_NAMES_CACHE: dict[str, tuple[tuple[int, int], dict[str, str]]] = {}
+
+
+def _thread_names(home: Path) -> dict[str, str]:
+    """Thread id -> the name the Codex CLI or app shows (`session_index.jsonl`; the latest entry wins)."""
+    path = home / "session_index.jsonl"
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    stamp = (st.st_mtime_ns, st.st_size)
+    cached = _NAMES_CACHE.get(str(path))
+    if cached and cached[0] == stamp:
+        return cached[1]
+    names: dict[str, str] = {}
+    try:
+        with open(long_path(str(path)), "rb") as fh:
+            for raw in fh:
+                data = json_object(raw)
+                if data and isinstance(data.get("id"), str) and isinstance(data.get("thread_name"), str):
+                    name = data["thread_name"].strip()
+                    if name:
+                        names[data["id"]] = name[:200]
+    except OSError:
+        return cached[1] if cached else {}
+    _NAMES_CACHE[str(path)] = (stamp, names)
+    return names
+
+
+def _set_title(store: Store, key: str, name: str | None) -> bool:
+    if not name:
+        return False
+    cur = store.con.execute("UPDATE sessions SET title = ? WHERE session_key = ? AND COALESCE(title, '') <> ?",
+                            (name, key, name))
+    if cur.rowcount:
+        store.touched_sessions.add(key)
+    return bool(cur.rowcount)
+
+
+def refresh_titles(store: Store) -> int:
+    """Pick up renames and names given after the rollout was read (Codex names a thread after its first turn)."""
+    names: dict[str, str] = {}
+    for home in _active_homes():
+        names.update(_thread_names(home))
+    if not names:
+        return 0
+    return sum(_set_title(store, r["session_key"], names.get(r["native_id"])) for r in store.con.execute(
+        "SELECT session_key, native_id FROM sessions WHERE provider = 'codex' AND agent_kind = 'main'").fetchall())
 
 
 def backfill_context_windows(con) -> int:

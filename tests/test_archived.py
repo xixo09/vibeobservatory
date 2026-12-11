@@ -575,3 +575,19 @@ def test_map_focuses_a_session_outside_t3_with_its_subagents(env) -> None:
     assert [s["session_key"] for s in focused["outside"]] == [f"claude:{sid}"]
     assert [c["session_key"] for c in focused["outside"][0]["children"]] == [f"claude:{sid}/sub1"]
     assert server.resource_map(minutes=30, thread="s:claude:missing")["outside"] == []
+
+
+def test_codex_titles_come_from_session_index(env) -> None:
+    con: sqlite3.Connection = env["con"]
+    store: Store = env["store"]
+    codex_home: Path = env["codex_home"]
+    tid = "01a266fd-57fd-7681-9345-40f122e92d92"
+    store.upsert_session(f"codex:{tid}", "2026-12-11T21:00:00.000Z", provider="codex", profile="codex", native_id=tid)
+    _write_jsonl(codex_home / "session_index.jsonl", [
+        {"id": tid, "thread_name": "Primer nombre", "updated_at": "2026-12-11T21:00:00Z"},
+        {"id": tid, "thread_name": "Nombre nuevo", "updated_at": "2026-12-11T21:05:00Z"},
+        {"id": "other", "thread_name": "Sin sesion"},
+    ])
+    assert ingest_codex.refresh_titles(store) == 1
+    assert con.execute("SELECT title FROM sessions WHERE session_key = ?", (f"codex:{tid}",)).fetchone()[0] == "Nombre nuevo"
+    assert ingest_codex.refresh_titles(store) == 0  # unchanged: no write
