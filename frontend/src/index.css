@@ -499,6 +499,9 @@ tr:hover td:last-child { border-radius: 0 10px 10px 0; }
   .grid-2 { grid-template-columns: 1fr; }
   .page { padding: 20px 16px 40px; }
   .main > .topbar { padding-left: 16px; padding-right: 16px; }
+  .main .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .side .brand { min-width: 0; gap: 10px; padding-left: 14px; padding-right: 14px; }
+  .side .wordmark { height: 18px; max-width: 100%; }
 }
 @media (max-width: 760px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1117,7 +1120,7 @@ tr.hfresh td { animation: hfresh 2.4s ease-out; }
   .mobile-projects { display: block; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 8px; padding: 6px; margin-left: auto; margin-right: 8px; font-size: 12px; }
   .side .snav { width: 100%; }
   .audit { flex-wrap: wrap; }
-  .side.mobile-open .slist { display: block; width: 100%; max-height: 45dvh; overflow-y: auto; }
+  .side.mobile-open .slist { display: block; flex: 1 0 100%; width: 100%; order: 10; max-height: 45dvh; overflow-y: auto; padding-bottom: 8px; }
 }
 .nested-agent { padding-left: 18px; min-width: 0; }
 
