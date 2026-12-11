@@ -93,7 +93,7 @@ class Collector:
             log.exception("local session registry failed")
 
     def refresh_archived(self) -> None:
-        """Archived state set in each app. It walks every Codex rollout, so the live loop runs it every 10 s, not each cycle."""
+        """Archived state set in each app, and Codex thread names. It walks every Codex rollout, so the live loop runs it every 10 s, not each cycle."""
         self._last_archived = time.monotonic()
         for name, module in (("claude", ingest_claude), ("codex", ingest_codex), ("gemini", ingest_gemini)):
             try:
@@ -101,6 +101,11 @@ class Collector:
             except Exception:
                 self.status["errors"] += 1
                 log.exception("%s archive refresh failed", name)
+        try:
+            ingest_codex.refresh_titles(self.store)
+        except Exception:
+            self.status["errors"] += 1
+            log.exception("codex title refresh failed")
 
     def _mark_running_t3_hot(self, now: float) -> None:
         """Keep transcripts of currently running T3 threads hot so resumed cold sessions stream immediately."""
