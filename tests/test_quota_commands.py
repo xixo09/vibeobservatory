@@ -400,7 +400,8 @@ def test_claude_account_key_keeps_only_account_uuid(tmp_path):
 
 
 def test_find_cli_falls_back_to_native_install_folder(tmp_path, monkeypatch):
-    monkeypatch.setattr(commands.shutil, "which", lambda name: None)
+    monkeypatch.setattr(commands.shutil, "which", lambda name, path=None: None)
+    monkeypatch.setattr(commands, "_registry_path", lambda: "")
     monkeypatch.setattr(commands.Path, "home", classmethod(lambda cls: tmp_path))
     assert commands.find_cli("claude") is None
     native = tmp_path / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
@@ -408,3 +409,16 @@ def test_find_cli_falls_back_to_native_install_folder(tmp_path, monkeypatch):
     native.write_text("")
     native.chmod(0o755)
     assert commands.find_cli("claude") == str(native)
+
+
+def test_find_cli_reads_path_stored_after_server_start(tmp_path, monkeypatch):
+    # An installer (e.g. agy) added its folder to the user PATH after the server started.
+    folder = tmp_path / "agy" / "bin"
+    folder.mkdir(parents=True)
+    exe = folder / ("agy.exe" if os.name == "nt" else "agy")
+    exe.write_text("")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setattr(commands, "_registry_path", lambda: str(folder))
+    monkeypatch.setattr(commands.Path, "home", classmethod(lambda cls: tmp_path))
+    assert Path(commands.find_cli("agy")).resolve() == exe.resolve()
