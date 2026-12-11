@@ -4,17 +4,196 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import classify as C
 from . import paths
 from .config import CONFIG
 from .resources import command_resource_detail, memory_path, skill_name_for_path
+from .sqlite_reader import SqliteSource
 from .store import Store
 from .tail import json_object, long_path, new_lines
 
 SOURCE = "codex_jsonl"
 _UUID_RX = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", re.I)
+_STATE_DB_RX = re.compile(r"^state(?:_(\d+))?\.sqlite$", re.I)
+_STATE_SOURCES: dict[str, SqliteSource] = {}
+_STATE_CACHE: dict[str, tuple[tuple[int, int, int, int], dict[str, tuple[bool, str | None, bool]]]] = {}
+
+
+def _iso_epoch(value) -> str | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        s = value.strip()
+        return s or None
+    if isinstance(value, (int, float)) and value > 0:
+        sec = value / 1000.0 if value > 1e12 else float(value)
+        try:
+            return datetime.fromtimestamp(sec, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        except (OverflowError, OSError, ValueError):
+            return None
+    return None
+
+
+def _is_archived_rollout(path: str) -> bool:
+    return any(part.lower() == "archived_sessions" for part in Path(path).parts[:-1])
+
+
+def _codex_home_for_rollout(path: str) -> Path | None:
+    for parent in Path(path).parents:
+        if parent.name.lower() in ("sessions", "archived_sessions"):
+            return parent.parent
+    return None
+
+
+def _state_db_path(home: Path) -> Path | None:
+    if not home.is_dir():
+        return None
+    best: tuple[int, float, Path] | None = None
+    try:
+        entries = list(home.iterdir())
+    except OSError:
+        return None
+    for p in entries:
+        if not p.is_file():
+            continue
+        m = _STATE_DB_RX.match(p.name)
+        if not m:
+            continue
+        ver = int(m.group(1)) if m.group(1) else 0
+        try:
+            mtime = p.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        cand = (ver, mtime, p)
+        if best is None or cand[:2] > best[:2]:
+            best = cand
+    return best[2] if best else None
+
+
+def _state_source(db_path: Path) -> SqliteSource:
+    key = f"{db_path}|{CONFIG.sqlite_read_mode}|{CONFIG.data_dir}"
+    if key not in _STATE_SOURCES:
+        _STATE_SOURCES[key] = SqliteSource(
+            db_path, CONFIG.data_dir / "snapshots", CONFIG.sqlite_read_mode,
+            validate_sql="SELECT count(*) FROM threads",
+        )
+    return _STATE_SOURCES[key]
+
+
+def _state_archive_map(home: Path) -> dict[str, tuple[bool, str | None, bool]]:
+    """Read-only lookup of threads.(archived, archived_at, rollout_path) in <home>/state*.sqlite."""
+    db_path = _state_db_path(home)
+    if db_path is None:
+        return {}
+    key = str(db_path)
+    try:
+        db_st = db_path.stat()
+        wal = db_path.with_name(db_path.name + "-wal")
+        wal_st = wal.stat() if wal.is_file() else None
+        stamp = (db_st.st_mtime_ns, db_st.st_size, wal_st.st_mtime_ns if wal_st else 0, wal_st.st_size if wal_st else 0)
+    except OSError:
+        return {}
+    cached = _STATE_CACHE.get(key)
+    if cached and cached[0] == stamp:
+        return cached[1]
+
+    out: dict[str, tuple[bool, str | None, bool]] = {}
+    con = None
+    try:
+        con = _state_source(db_path).connect(timeout=1.0)
+        if con is None:
+            return cached[1] if cached else {}
+        cols = {r[1] for r in con.execute("PRAGMA table_info(threads)")}
+        if "id" not in cols or "archived" not in cols:
+            return {}
+        arch_at_col = "archived_at" if "archived_at" in cols else "NULL AS archived_at"
+        rp_col = "rollout_path" if "rollout_path" in cols else "NULL AS rollout_path"
+        for r in con.execute(f"SELECT id, archived, {arch_at_col}, {rp_col} FROM threads"):
+            tid = r["id"]
+            if not tid:
+                continue
+            archived = bool(r["archived"])
+            arch_at = _iso_epoch(r["archived_at"]) if archived else None
+            rp = r["rollout_path"] or ""
+            out[str(tid)] = (archived, arch_at, _is_archived_rollout(str(rp)) if rp else False)
+    except (sqlite3.Error, OSError):
+        return cached[1] if cached else {}
+    finally:
+        if con is not None:
+            con.close()
+    _STATE_CACHE[key] = (stamp, out)
+    return out
+
+
+def _resolve_archive_state(
+    tid: str,
+    in_archived_dir: bool,
+    state_map: dict[str, tuple[bool, str | None, bool]],
+) -> tuple[bool, str | None]:
+    db_info = state_map.get(tid)
+    if in_archived_dir:
+        return True, (db_info[1] if db_info and db_info[0] else None)
+    if db_info and db_info[0]:
+        # If the rollout moved back to sessions/ while a snapshot of state*.sqlite still points at archived_sessions/,
+        # trust the filesystem move so unarchiving takes effect immediately.
+        if db_info[2]:
+            return False, None
+        return True, db_info[1]
+    return False, None
+
+
+def _active_homes() -> list[Path]:
+    homes: list[Path] = []
+    done: set[str] = set()
+    for home in [CONFIG.codex_home, *map(Path, CONFIG.codex_extra_homes)]:
+        k = os.path.normcase(str(home))
+        if k in done or _excluded(home):
+            continue
+        done.add(k)
+        homes.append(home)
+    return homes
+
+
+def refresh_archived(store: Store) -> int:
+    """Sync observed Codex archived state (archived_sessions/ and state*.sqlite) onto existing Codex main sessions."""
+    homes = _active_homes()
+    if not homes:
+        return 0
+    home_data: list[tuple[set[str], set[str], dict[str, tuple[bool, str | None, bool]]]] = []
+    for home in homes:
+        rollouts = _rollouts(home)
+        archived_ids = {_thread_id(p) for p in rollouts if _is_archived_rollout(p)}
+        active_ids = {_thread_id(p) for p in rollouts if not _is_archived_rollout(p)}
+        state_map = _state_archive_map(home)
+        if archived_ids or active_ids or state_map:
+            home_data.append((archived_ids, active_ids, state_map))
+    if not home_data:
+        return 0
+    changed = 0
+    for r in store.con.execute(
+        "SELECT session_key, native_id FROM sessions WHERE provider = 'codex' AND agent_kind = 'main'"
+    ).fetchall():
+        tid = r["native_id"]
+        if not tid:
+            continue
+        for archived_ids, active_ids, state_map in home_data:
+            if tid in active_ids:
+                arch, arch_at = _resolve_archive_state(tid, False, state_map)
+            elif tid in archived_ids:
+                arch, arch_at = _resolve_archive_state(tid, True, state_map)
+            elif tid in state_map:
+                db_arch, db_at, _ = state_map[tid]
+                arch, arch_at = db_arch, (db_at if db_arch else None)
+            else:
+                continue
+            if store.set_archived(r["session_key"], arch, arch_at, "observed"):
+                changed += 1
+            break
+    return changed
 
 
 def _rollouts(home) -> list[str]:
@@ -279,6 +458,10 @@ def ingest_file(store: Store, path: str) -> int:
                 n = _len(it.get("content"))
                 if store.add_event(key, ts, "prompt", "user", SOURCE, iref, est_tokens=n // 4, detail={"chars": n}):
                     count += 1
+    home = _codex_home_for_rollout(path)
+    state_map = _state_archive_map(home) if home is not None else {}
+    archived, archived_at = _resolve_archive_state(tid, _is_archived_rollout(path), state_map)
+    store.set_archived(key, archived, archived_at, "observed")
     return count
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -27,9 +28,134 @@ _USER_REQ_RX = re.compile(r"<user_request>\s*(.*?)\s*</user_request>", re.DOTALL
 _NONZERO_EXIT_RX = re.compile(r"(?m)^Command exited with code (?!0\b)\d+\.?$")
 _URI_DRIVE_RX = re.compile(r"^/[A-Za-z]:(?:/|$)")
 _ISO_NO_MS_RX = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})Z$")
+_PBTXT_STR_RX = re.compile(r'"(?:\\.|[^"\\])*"')
+_PBTXT_ARCHIVED_RX = re.compile(r"\barchived\s*:\s*(true|false|1|0)\b", re.I)
+_PBTXT_ARCHIVED_TS_RX = re.compile(r"\barchival_status_timestamp\s*:\s*\{([^}]*)\}")
+_PBTXT_SECONDS_RX = re.compile(r"\bseconds\s*:\s*(\d+)")
+_PBTXT_NANOS_RX = re.compile(r"\bnanos\s*:\s*(\d+)")
 
 # Cache of read-only conversation_summaries.db snapshots keyed by db path -> (stamp, {conv_id: meta}).
-_SUMMARY_CACHE: dict[str, tuple[tuple[float, float], dict[str, dict]]] = {}
+_SUMMARY_CACHE: dict[str, tuple[tuple[int, int, int, int], dict[str, dict]]] = {}
+# Cache of parsed annotations/<conv_id>.pbtxt files keyed by path -> ((mtime_ns, size), (archived, archived_at)).
+_ANNOTATION_CACHE: dict[str, tuple[tuple[int, int], tuple[bool, str | None]]] = {}
+
+
+def _iso_sec_nanos(seconds: int, nanos: int = 0) -> str | None:
+    if seconds <= 0:
+        return None
+    try:
+        ts = seconds + max(0, nanos) / 1_000_000_000.0
+        return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _read_varint(buf: bytes, pos: int) -> tuple[int, int]:
+    val = 0
+    shift = 0
+    n = len(buf)
+    while pos < n:
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, pos
+        shift += 7
+        if shift > 70:
+            raise ValueError("varint overflow")
+    raise ValueError("truncated varint")
+
+
+def _iter_proto(buf: bytes):
+    pos = 0
+    n = len(buf)
+    while pos < n:
+        tag, pos = _read_varint(buf, pos)
+        field_num = tag >> 3
+        wire_type = tag & 7
+        if wire_type == 0:
+            val, pos = _read_varint(buf, pos)
+            yield field_num, wire_type, val
+        elif wire_type == 1:
+            if pos + 8 > n:
+                raise ValueError("truncated 64-bit")
+            yield field_num, wire_type, buf[pos:pos + 8]
+            pos += 8
+        elif wire_type == 2:
+            length, pos = _read_varint(buf, pos)
+            if pos + length > n:
+                raise ValueError("truncated length-delimited")
+            yield field_num, wire_type, buf[pos:pos + length]
+            pos += length
+        elif wire_type == 5:
+            if pos + 4 > n:
+                raise ValueError("truncated 32-bit")
+            yield field_num, wire_type, buf[pos:pos + 4]
+            pos += 4
+        else:
+            raise ValueError(f"unsupported wire type {wire_type}")
+
+
+def _parse_raw_summary_archive(blob: bytes | None) -> tuple[bool, str | None] | None:
+    """Extract (archived, archived_at_iso) from conversation_summaries.raw_summary protobuf field 15."""
+    if not isinstance(blob, (bytes, bytearray)) or not blob:
+        return None
+    try:
+        for field_num, wire_type, val in _iter_proto(bytes(blob)):
+            if field_num == 15 and wire_type == 2:
+                archived = False
+                archived_at = None
+                for sf, swt, sval in _iter_proto(val):
+                    if sf == 4 and swt == 0:
+                        archived = bool(sval)
+                    elif sf == 5 and swt == 2:
+                        sec = 0
+                        nanos = 0
+                        for tf, twt, tval in _iter_proto(sval):
+                            if tf == 1 and twt == 0:
+                                sec = int(tval)
+                            elif tf == 2 and twt == 0:
+                                nanos = int(tval)
+                        if sec > 0:
+                            archived_at = _iso_sec_nanos(sec, nanos)
+                return archived, (archived_at if archived else None)
+    except ValueError:
+        return None
+    return None
+
+
+def _annotation_archive(home: Path, conv_id: str) -> tuple[bool, str | None] | None:
+    """Read-only parse of <home>/annotations/<conv_id>.pbtxt for archived and archival_status_timestamp."""
+    p = home / "annotations" / f"{conv_id}.pbtxt"
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    key = str(p)
+    stamp = (st.st_mtime_ns, st.st_size)
+    cached = _ANNOTATION_CACHE.get(key)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return cached[1] if cached else None
+    # Strip quoted strings so titles containing 'archived:true' cannot false-positive.
+    cleaned = _PBTXT_STR_RX.sub('""', text)
+    m_arch = _PBTXT_ARCHIVED_RX.search(cleaned)
+    archived = bool(m_arch and m_arch.group(1).lower() in ("true", "1"))
+    archived_at = None
+    if archived:
+        m_ts = _PBTXT_ARCHIVED_TS_RX.search(cleaned)
+        if m_ts:
+            block = m_ts.group(1)
+            m_sec = _PBTXT_SECONDS_RX.search(block)
+            if m_sec:
+                m_ns = _PBTXT_NANOS_RX.search(block)
+                archived_at = _iso_sec_nanos(int(m_sec.group(1)), int(m_ns.group(1)) if m_ns else 0)
+    res = (archived, archived_at)
+    _ANNOTATION_CACHE[key] = (stamp, res)
+    return res
 
 
 def _antigravity_roots() -> list[tuple[str, Path]]:
@@ -108,10 +234,10 @@ def _summary_meta(home: Path, conv_id: str) -> dict:
         return {}
     key = str(db_path)
     try:
-        db_mtime = db_path.stat().st_mtime
+        db_st = db_path.stat()
         wal = db_path.with_name(db_path.name + "-wal")
-        wal_mtime = wal.stat().st_mtime if wal.is_file() else 0.0
-        stamp = (db_mtime, wal_mtime)
+        wal_st = wal.stat() if wal.is_file() else None
+        stamp = (db_st.st_mtime_ns, db_st.st_size, wal_st.st_mtime_ns if wal_st else 0, wal_st.st_size if wal_st else 0)
     except OSError:
         return {}
     cached = _SUMMARY_CACHE.get(key)
@@ -124,8 +250,27 @@ def _summary_meta(home: Path, conv_id: str) -> dict:
         con = _summary_source(db_path).connect(timeout=1.0)
         if con is None:
             return cached[1].get(conv_id, {}) if cached else {}
+        cols = {r[1] for r in con.execute("PRAGMA table_info(conversation_summaries)")}
+        raw_col = "raw_summary" if "raw_summary" in cols else "NULL AS raw_summary"
+        fts_archived: dict[str, bool] = {}
+        try:
+            if con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversations_fts'"
+            ).fetchone():
+                fts_cols = {r[1] for r in con.execute("PRAGMA table_info(conversations_fts)")}
+                if "conversation_id" in fts_cols and "archived" in fts_cols:
+                    chunk_filter = " WHERE chunk_index = -1" if "chunk_index" in fts_cols else ""
+                    for fr in con.execute(
+                        f"SELECT conversation_id, MAX(archived) AS archived FROM conversations_fts{chunk_filter}"
+                        " GROUP BY conversation_id"
+                    ):
+                        if fr["conversation_id"]:
+                            fts_archived[fr["conversation_id"]] = bool(fr["archived"])
+        except sqlite3.Error:
+            fts_archived = {}
+
         for r in con.execute(
-            "SELECT conversation_id, title, workspace_uris, parent_conversation_id, agent_name"
+            f"SELECT conversation_id, title, workspace_uris, parent_conversation_id, agent_name, {raw_col}"
             " FROM conversation_summaries"
         ):
             cwd = ""
@@ -137,11 +282,24 @@ def _summary_meta(home: Path, conv_id: str) -> dict:
                         cwd = _uri_to_path(str(uris[0]))
                 except ValueError:
                     cwd = _uri_to_path(raw_uris)
-            rows_map[r["conversation_id"]] = {
+            cid = r["conversation_id"]
+            parsed = _parse_raw_summary_archive(r["raw_summary"])
+            if parsed is not None:
+                arch_flag: bool | None = parsed[0]
+                arch_at: str | None = parsed[1]
+            elif cid in fts_archived:
+                arch_flag = fts_archived[cid]
+                arch_at = None
+            else:
+                arch_flag = None
+                arch_at = None
+            rows_map[cid] = {
                 "title": (r["title"] or "").strip(),
                 "cwd": cwd,
                 "parent_id": (r["parent_conversation_id"] or "").strip(),
                 "agent_name": (r["agent_name"] or "").strip(),
+                "archived": arch_flag,
+                "archived_at": arch_at,
             }
     except (sqlite3.Error, OSError):
         return cached[1].get(conv_id, {}) if cached else {}
@@ -379,4 +537,46 @@ def ingest_file(store: Store, entrypoint: str, path: str) -> int:
             is_error = (d.get("status") == "ERROR") or bool(_NONZERO_EXIT_RX.search(content[:400]))
             store.set_tool_result(key, f"step:{step_idx}", len(content), is_error, ts)
 
+    archived, archived_at = _archive_state(home, conv_id, meta)
+    store.set_archived(key, archived, archived_at, "observed")
     return count
+
+
+def _archive_state(home: Path, conv_id: str, meta: dict | None = None) -> tuple[bool, str | None]:
+    ann = _annotation_archive(home, conv_id)
+    if ann is not None:
+        return ann
+    if meta is None:
+        meta = _summary_meta(home, conv_id)
+    if meta.get("archived") is not None:
+        return bool(meta["archived"]), meta.get("archived_at")
+    return False, None
+
+
+def refresh_archived(store: Store) -> int:
+    """Sync observed Antigravity archived state (annotations/*.pbtxt and conversation_summaries.db) onto Gemini main sessions."""
+    roots = [home for _entry, home in _antigravity_roots()]
+    changed = 0
+    for r in store.con.execute(
+        "SELECT session_key, native_id, source_file FROM sessions WHERE provider = 'gemini' AND agent_kind = 'main'"
+    ).fetchall():
+        conv_id = r["native_id"]
+        if not conv_id:
+            continue
+        home: Path | None = None
+        src = r["source_file"]
+        if src:
+            p = Path(src)
+            if len(p.parents) >= 5 and p.parents[4].is_dir():
+                home = p.parents[4]
+        if home is None:
+            for cand in roots:
+                if (cand / "annotations" / f"{conv_id}.pbtxt").is_file() or (cand / "brain" / conv_id).is_dir():
+                    home = cand
+                    break
+        if home is None:
+            continue
+        archived, archived_at = _archive_state(home, conv_id)
+        if store.set_archived(r["session_key"], archived, archived_at, "observed"):
+            changed += 1
+    return changed

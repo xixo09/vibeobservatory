@@ -218,6 +218,19 @@ ORIGIN_SQL = """CASE
 TASK_SQL = """CASE WHEN substr(s.session_key, 1, length(s.parent_session_key) + 1) = s.parent_session_key || '/'
     THEN substr(s.session_key, length(s.parent_session_key) + 2) ELSE s.native_id END"""
 
+# Observed as archived in its own application, with no newer activity (itself or a subagent) after archived_at.
+ARCHIVED_SQL = """(COALESCE(s.archived, 0) = 1 AND (
+    s.archived_at IS NULL OR (
+        (s.last_at IS NULL OR julianday(s.last_at) <= julianday(s.archived_at))
+        AND NOT EXISTS (
+            SELECT 1 FROM sessions c
+            WHERE c.parent_session_key = s.session_key
+              AND c.last_at IS NOT NULL
+              AND julianday(c.last_at) > julianday(s.archived_at)
+        )
+    )
+))"""
+
 SUMMARY_SQL = f"""
 SELECT s.*, {ORIGIN_SQL} AS origin, th.thread_id AS t3_thread_id, th.title AS t3_title,
        th.project_id AS t3_project_id,
@@ -247,6 +260,47 @@ LEFT JOIN t3_threads tp ON tp.thread_id = n.thread_id
 T3_COLUMNS = ("t3_thread_id", "t3_title", "t3_project_id", "t3_project", "t3_instance", "delegated_from_thread")
 
 
+def _effective_archived(con, d: dict) -> tuple[bool, str | None, str | None]:
+    """Effective archived state for a session (subagents follow their root thread; activity after archived_at reopens)."""
+    target = d
+    if d.get("agent_kind") == "subagent" and d.get("parent_session_key"):
+        cur_key = d["parent_session_key"]
+        seen = {d.get("session_key"), cur_key}
+        root_row = None
+        for _ in range(8):
+            row = con.execute(
+                "SELECT session_key, parent_session_key, archived, archived_at, archived_evidence, last_at"
+                " FROM sessions WHERE session_key = ?",
+                (cur_key,),
+            ).fetchone()
+            if row is None:
+                break
+            root_row = dict(row)
+            nxt = root_row.get("parent_session_key")
+            if not nxt or nxt in seen:
+                break
+            seen.add(nxt)
+            cur_key = nxt
+        if root_row is not None:
+            target = root_row
+    if not target.get("archived"):
+        return False, None, None
+    arch_at = target.get("archived_at")
+    ev = target.get("archived_evidence") or "observed"
+    if arch_at:
+        moved = _seconds(arch_at, target.get("last_at"))
+        if moved is not None and moved > 0:
+            return False, None, None
+        child_last = con.execute(
+            "SELECT MAX(last_at) FROM sessions WHERE parent_session_key = ?",
+            (target["session_key"],),
+        ).fetchone()[0]
+        child_moved = _seconds(arch_at, child_last)
+        if child_moved is not None and child_moved > 0:
+            return False, None, None
+    return True, arch_at, ev
+
+
 def _decorate(con, row, active: frozenset[str] | None = None) -> dict:
     d = dict(row)
     active = _active_orchestrators() if active is None else active
@@ -255,6 +309,10 @@ def _decorate(con, row, active: frozenset[str] | None = None) -> dict:
         d.update(dict.fromkeys(T3_COLUMNS))
     if "eff_max_context_tokens" in d:
         d["max_context_tokens"] = d.pop("eff_max_context_tokens")
+    eff_archived, eff_archived_at, eff_archived_ev = _effective_archived(con, d)
+    d["archived"] = eff_archived
+    d["archived_at"] = eff_archived_at
+    d["archived_evidence"] = eff_archived_ev
     prof = d.get("profile") or ""
     d["agent_label"] = CONFIG.profile_label.get(prof) or PROVIDER_LABEL.get(prof, prof)
     d["agent_color"] = CONFIG.profile_color.get(prof)
@@ -487,7 +545,13 @@ def _seconds(a: str | None, b: str | None) -> float | None:
     if not a or not b:
         return None
     try:
-        return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds()
+        da = datetime.fromisoformat(a.replace("Z", "+00:00"))
+        db_dt = datetime.fromisoformat(b.replace("Z", "+00:00"))
+        if da.tzinfo is None:
+            da = da.replace(tzinfo=timezone.utc)
+        if db_dt.tzinfo is None:
+            db_dt = db_dt.replace(tzinfo=timezone.utc)
+        return (db_dt - da).total_seconds()
     except ValueError:
         return None
 
@@ -693,6 +757,7 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
             outside = [r[0] for r in con.execute(
                 "SELECT s.session_key FROM sessions s WHERE s.last_at >= ? AND s.agent_kind = 'main'"
                 f" AND ({ORIGIN_SQL}) = 'local'"
+                f" AND NOT {ARCHIVED_SQL}"
                 + (" AND NOT EXISTS (SELECT 1 FROM t3_native n JOIN t3_threads t ON t.thread_id = n.thread_id"
                    "  WHERE n.native_id = s.native_id AND (t.settled_at IS NOT NULL OR COALESCE(t.archived, 0) = 1"
                    " OR t.deleted_at IS NOT NULL))" if t3_on else "")

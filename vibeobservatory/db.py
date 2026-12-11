@@ -29,7 +29,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     title TEXT,
     started_at TEXT,
     last_at TEXT,
-    source_file TEXT
+    source_file TEXT,
+    archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT,
+    archived_evidence TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_sessions_last ON sessions(last_at);
 CREATE INDEX IF NOT EXISTS ix_sessions_native ON sessions(native_id);
@@ -216,6 +219,9 @@ MIGRATIONS = {
     },
     "sessions": {
         "max_context_tokens": "INTEGER",
+        "archived": "INTEGER NOT NULL DEFAULT 0",
+        "archived_at": "TEXT",
+        "archived_evidence": "TEXT",
     },
     "t3_native": {
         "max_context_tokens": "INTEGER",
