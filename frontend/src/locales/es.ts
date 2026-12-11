@@ -444,7 +444,6 @@ export const es: Record<keyof typeof en, string> = {
   'agent.parent': 'padre',
   'agent.parentThread': 'hilo padre',
   'agent.since': 'desde {date}',
-  'agent.scope': 'ámbito {scope}',
   'agent.noSession': 'Sin sesión enlazada',
   'agent.noSessionHelp': 'Este hilo de T3 aún no tiene un registro de Claude, Codex o Gemini enlazado (puede ser nuevo o de otro proveedor).',
   'agent.currentContext': 'Contexto actual',
