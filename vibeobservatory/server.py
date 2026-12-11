@@ -708,7 +708,11 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
             GROUP BY p.project_id ORDER BY last_used_at DESC, p.project_id""")]
         for p in projects:
             p['pinned'] = bool(p['pinned'])
-        if thread:
+        # thread=s:<session_key>: focus on a session with no T3 thread (CLI, desktop app, Orca or Herdr) and its subagents.
+        focus_session = thread[2:] if thread and thread.startswith("s:") else None
+        if focus_session:
+            threads = []
+        elif thread:
             keep = {thread}
             for _ in range(8):  # the focused thread and its descendants
                 grown = {t["thread_id"] for t in threads if t.get("parent_thread") in keep} | keep
@@ -749,8 +753,12 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
         thread_of = {v: k for k, v in main_keys.items()}  # session key -> its own open T3 thread
         status_of = {t["thread_id"]: _thread_status(t, now_iso) for t in threads}
         child_keys = {k: _child_keys(con, k, cutoff) for k in set(main_keys.values())}
-        linked = set(main_keys.values()) | {c for ks in child_keys.values() for c in ks}
         outside: list[str] = []
+        if focus_session and con.execute("SELECT 1 FROM sessions WHERE session_key = ? AND agent_kind = 'main'",
+                                         (focus_session,)).fetchone():
+            outside = [focus_session]
+            child_keys[focus_session] = _child_keys(con, focus_session, cutoff)
+        linked = set(main_keys.values()) | {c for ks in child_keys.values() for c in ks}
         if not thread:
             # Sessions with no open T3 thread; those of settled, archived or deleted threads are gone from T3, so hidden.
             # Only sessions that ran on this machine: transcripts synced from another machine stay in the history.
@@ -833,7 +841,8 @@ def _fleet(minutes: int, since: str | None = None, until: str | None = None, wit
     for k in outside:
         if k in by_key:
             notice = compaction.notice(None, compact_events.get(k), now)
-            outside_out.append({**by_key[k], "compaction": notice, "compaction_forecast": forecast_of(by_key[k], notice)})
+            outside_out.append({**by_key[k], "compaction": notice, "compaction_forecast": forecast_of(by_key[k], notice),
+                                "children": children_of.get(k, [])})
     local_projects: dict[str, dict] = {}
     project_by_id = {p["id"]: p for p in projects}
     for session in outside_out:
@@ -861,7 +870,8 @@ def agents(minutes: int = Query(default=30, ge=1, le=24 * 60)):
 def resource_map(minutes: int = Query(default=30, ge=1, le=24 * 60), since: str | None = None,
                  until: str | None = None, thread: Annotated[str | None, Query(max_length=300)] = None):
     """Map topology on demand: the fleet with each session's resources (cached per session and last event).
-    thread=<id>: focus on one thread and its descendants, with longer recent-event lists for the inspector."""
+    thread=<id>: focus on one thread and its descendants, with longer recent-event lists for the inspector;
+    thread=s:<session_key>: the same for a session with no T3 thread, with its subagents."""
     return _fleet(minutes, since, until, with_resources=True, thread=thread)
 
 

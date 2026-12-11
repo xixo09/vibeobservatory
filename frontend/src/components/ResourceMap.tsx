@@ -762,7 +762,9 @@ export function ResourceMap({ agents, now, onOpen, focus, height, page, footer }
             if (n.type === 'res') { setAgentSel(''); setSelected(selected === n.id ? '' : n.id); return }
             if (n.type !== 'agent') return
             // Fleet mode: a thread opens its focus view; otherwise the inspector.
-            if (fleet && n.id.startsWith('t:') && focus!.options.some((o) => `t:${o.id}` === n.id)) { focus!.onChange(n.id.slice(2)); return }
+            // Threads are listed by thread id, sessions outside T3 by their node id (s:<session_key>).
+            const fid = n.id.startsWith('t:') ? n.id.slice(2) : n.id
+            if (fleet && focus!.options.some((o) => o.id === fid)) { focus!.onChange(fid); return }
             setSelected('')
             setAgentSel(agentSel === n.id ? '' : n.id)
           }}
