@@ -675,6 +675,7 @@ export const en = {
   'quota.revokeConsent': 'Revoke consent',
   'quota.unsafeCommand': 'Claude usage query disabled: the CLI did not confirm a local command with zero cost. Update the CLI, then revoke and accept consumption queries again in Settings to re-enable this source.',
   'quota.cliUnavailable': 'Usage query not run: the command was not found as a native executable on PATH or in ~/.local/bin (a claude.cmd or agy.cmd wrapper is not started). Install the native CLI.',
+  'quota.unrecognized': 'The usage query ran, but its output was not in a recognized format (the CLI may have changed). The last reading is retained.',
   'quota.commandFailed': 'Usage query failed. The last reading is retained; another attempt can run after the configured interval.',
   'quota.none': 'No quota data',
   'quota.empty': 'No quota readings yet. Readings appear as you use an account or enable CLI queries in',

@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- Claude `/usage` output with progress segments (`· 24m of 5h ·`, `· day 7 of 7 ·`) is parsed; an unrecognized format shows its own warning instead of "command failed".
 - Quota commands find Claude Code's native `claude.exe` in `~/.local/bin` when its installer did not add it to `PATH`.
 - Switching off an agent in Settings no longer affects another agent with the same id, such as a T3 Codex instance and the standalone `~/.codex`. Each saved agent now follows its home folder.
 

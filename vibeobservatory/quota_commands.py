@@ -81,7 +81,7 @@ def parse_claude_usage(doc: dict, now: datetime) -> Reading:
         raise ValueError("command_failed")
     windows = []
     for line in str(doc.get("result") or "").splitlines():
-        match = re.fullmatch(r"\s*([^:\n]+):\s*(\d+(?:\.\d+)?)\s*%\s*used\s*[·•-]\s*resets\s+(.+?)\s*", line, re.I)
+        match = re.fullmatch(r"\s*([^:\n]+):\s*(\d+(?:\.\d+)?)\s*%\s*used\b.*?[·•-]\s*resets\s+(.+?)\s*", line, re.I)
         if not match:
             continue
         label = match[1].strip()
@@ -336,7 +336,7 @@ class CommandManager:
         except UnsafeUsage:
             warning, disabled = "unsafe_claude_usage", True
         except ValueError as exc:
-            warning = "cli_unavailable" if str(exc) == "cli_unavailable" else "command_failed"
+            warning = str(exc) if str(exc) in ("cli_unavailable", "unrecognized_usage") else "command_failed"
         except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             warning = "command_failed"
         finally:

@@ -220,7 +220,7 @@ export function QuotaDetail({ quota, now, showEmpty = false }: { quota: QuotaRes
                 {a.stale && <em className="qold" title={t('quota.oldTitle', { ago: ago(a.checked_at, now) })}>{t('quota.old')}</em>}
               </header>
               {a.profiles?.map((p, i) => <p key={`${p.id}-${i}`} className="qread">{p.label}{p.home ? ` · ${p.home}` : ''}</p>)}
-              {a.warning && <p className="qfoot qwarn">{t(a.warning === 'unsafe_claude_usage' ? 'quota.unsafeCommand' : a.warning === 'cli_unavailable' ? 'quota.cliUnavailable' : 'quota.commandFailed')}</p>}
+              {a.warning && <p className="qfoot qwarn">{t(a.warning === 'unsafe_claude_usage' ? 'quota.unsafeCommand' : a.warning === 'cli_unavailable' ? 'quota.cliUnavailable' : a.warning === 'unrecognized_usage' ? 'quota.unrecognized' : 'quota.commandFailed')}</p>}
               {windows.length === 0
                 ? <p className="muted small">{t('quota.none')}{a.unavailable === 'unsupported' ? ` · ${t('quota.unsupported')}` : ''}</p>
                 : a.driver === 'gemini' ? <>

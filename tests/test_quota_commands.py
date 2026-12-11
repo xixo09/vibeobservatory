@@ -26,6 +26,9 @@ def usage(text):
 
 @pytest.mark.parametrize("line,kind,used,reset", [
     ("Current session: 82% used · resets Dec 10, 8:50pm (UTC)", "session", 82, "2026-12-10T20:50:00.000Z"),
+    ("Current session: 2% used · 24m of 5h · resets Dec 12, 2:20am (Europe/Paris)", "session", 2, "2026-12-12T01:20:00.000Z"),
+    ("Current week (all models): 91% used · day 7 of 7 · resets Dec 12, 8pm (Europe/Paris)", "weekly", 91,
+     "2026-12-12T19:00:00.000Z"),
     ("Current week (all models): 86% used · resets Dec 12, 8pm (UTC)", "weekly", 86, "2026-12-12T20:00:00.000Z"),
     (" Current week (Sonnet): 12.5% used • resets Dec 12, 2026, 20:00 (UTC) ", "weekly", 12.5, "2026-12-12T20:00:00.000Z"),
     ("Current session: 0% used - resets 1am (UTC)", "session", 0, "2026-12-11T01:00:00.000Z"),
