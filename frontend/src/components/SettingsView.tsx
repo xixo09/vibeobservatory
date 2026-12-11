@@ -109,8 +109,24 @@ function useSettings() {
       setSaving(false)
     }
   }
+  /** Consent is saved at once; other unsaved edits stay in the draft. */
+  const saveConsent = async (consent: 'accepted' | 'declined') => {
+    const on = consent === 'accepted'
+    setSaving(true)
+    setError(null)
+    try {
+      const v = await api.saveSettings({ quota_commands_consent: consent, quota_commands: on, quota_command_agy: on, quota_command_claude: on })
+      setView(v)
+      setDraft((d) => d && { ...d, quota_commands_consent: v.quota_commands_consent, quota_commands: v.quota_commands,
+        quota_command_agy: v.quota_command_agy, quota_command_claude: v.quota_command_claude })
+    } catch (e) {
+      setError({ text: (e as Error).message, save: true })
+    } finally {
+      setSaving(false)
+    }
+  }
   const errorText = error && (error.save ? t('set.notSaved', { error: error.text }) : error.text)
-  return { view, draft, setDraft, error: errorText, saving, changes, dirty: Object.keys(changes).length > 0, save }
+  return { view, draft, setDraft, error: errorText, saving, changes, dirty: Object.keys(changes).length > 0, save, saveConsent }
 }
 
 function OrchestratorsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) => void }) {
@@ -142,9 +158,10 @@ function OrchestratorsEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: 
   </>
 }
 
-function QuotaCommandsEditor({ draft, setDraft, wizard = false }: { draft: Draft; setDraft: (d: Draft) => void; wizard?: boolean }) {
+function QuotaCommandsEditor({ draft, setDraft, wizard = false, onConsent, busy = false }: { draft: Draft; setDraft: (d: Draft) => void;
+  wizard?: boolean; onConsent?: (consent: 'accepted' | 'declined') => void; busy?: boolean }) {
   const accepted = draft.quota_commands_consent === 'accepted'
-  const choose = (consent: 'accepted' | 'declined') => setDraft({ ...draft, quota_commands_consent: consent,
+  const choose = (consent: 'accepted' | 'declined') => onConsent ? onConsent(consent) : setDraft({ ...draft, quota_commands_consent: consent,
     quota_commands: consent === 'accepted', quota_command_agy: consent === 'accepted', quota_command_claude: consent === 'accepted' })
   const commandLabel = (key: 'quota_commands' | 'quota_command_agy' | 'quota_command_claude') =>
     t(key === 'quota_commands' ? 'quota.commands' : key === 'quota_command_claude' ? 'quota.claudeCommand' : 'quota.agyCommand')
@@ -152,8 +169,8 @@ function QuotaCommandsEditor({ draft, setDraft, wizard = false }: { draft: Draft
     <p className="muted small">{t('quota.consentHelp')}</p>
     <p>{t(accepted ? 'quota.consentAccepted' : draft.quota_commands_consent === 'declined' ? 'quota.consentDeclined' : 'quota.consentUnknown')}</p>
     <div className="consent-actions">
-      <button className="pill-btn primary" onClick={() => choose('accepted')} disabled={accepted}>{t('quota.acceptConsent')}</button>
-      <button className="pill-btn" onClick={() => choose('declined')} disabled={draft.quota_commands_consent === 'declined'}>{t(accepted ? 'quota.revokeConsent' : 'quota.declineConsent')}</button>
+      <button className="pill-btn primary" onClick={() => choose('accepted')} disabled={accepted || busy}>{t('quota.acceptConsent')}</button>
+      <button className="pill-btn" onClick={() => choose('declined')} disabled={draft.quota_commands_consent === 'declined' || busy}>{t(accepted ? 'quota.revokeConsent' : 'quota.declineConsent')}</button>
     </div>
     {!wizard && <p className="muted small">{t('quota.commandsHelp')}</p>}
     <div className="setlist">
@@ -316,7 +333,7 @@ export function SettingsPage() {
       {st.error && <p className="notice err">{st.error}</p>}
       {!st.view.config_file && <p className="notice">{t('set.noConfig')}</p>}
       <Panel title={t('harness.title')}><OrchestratorsEditor draft={draft} setDraft={set} /></Panel>
-      <Panel title={t('quota.commands')}><QuotaCommandsEditor draft={draft} setDraft={set} /></Panel>
+      <Panel title={t('quota.commands')}><QuotaCommandsEditor draft={draft} setDraft={set} onConsent={(c) => void st.saveConsent(c)} busy={st.saving} /></Panel>
       <Panel title={t('set.agents')} right={<span className="muted small">{t('set.activeCount', { n: draft.agents.filter((a) => a.enabled).length, total: draft.agents.length })}</span>}>
         <p className="muted small">{t('set.agentsHelp')}</p>
         <AgentsEditor draft={draft} setDraft={set} />

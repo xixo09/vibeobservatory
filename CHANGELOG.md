@@ -15,6 +15,7 @@
 
 - Profile ids are kept per home in `profile_ids.json`, so installing or removing T3 Code no longer splits a profile's history.
 - Detected Claude homes that are copies of another home are skipped and listed in Settings.
+- Accepting or declining consumption queries in Settings is saved at once; other unsaved changes stay pending.
 
 ### Fixed
 
