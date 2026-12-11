@@ -442,7 +442,6 @@ export const en = {
   'agent.parent': 'parent',
   'agent.parentThread': 'parent thread',
   'agent.since': 'since {date}',
-  'agent.scope': 'scope {scope}',
   'agent.noSession': 'No linked session',
   'agent.noSessionHelp': 'This T3 thread has no linked Claude, Codex or Gemini record yet (it may be new or from another provider).',
   'agent.currentContext': 'Current context',

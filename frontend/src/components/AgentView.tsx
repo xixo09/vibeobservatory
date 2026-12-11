@@ -178,7 +178,6 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
               <span className="meta-item">{s.entrypoint ?? '—'}</span>
               <HarnessBadges session={s} />
               <span className="meta-item">{t('agent.since', { date: clock(s.started_at) })}</span>
-              <span className="meta-item">{t('agent.scope', { scope: s.scope ?? '—' })}</span>
             </>}
           </div>
         </div>
