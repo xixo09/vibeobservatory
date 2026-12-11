@@ -4,10 +4,14 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 
 const bootstrap = readFileSync(new URL('../public/theme-init.js', import.meta.url), 'utf8')
-const palettes = ['midnight', 'graphite', 'night', 'slate', 'sand', 'daylight']
-const options = ['system', ...palettes]
+const palettes = ['midnight', 'daylight', 'graphite', 'night', 'slate', 'sand']
 
-function initialize(saved, prefersDark = false, blocked = false) {
+/** prefersLight mirrors `prefers-color-scheme: light`; a dark or missing preference resolves to Dark. */
+function mediaFor(prefersLight) {
+  return (query) => ({ matches: query.includes('light') ? prefersLight : !prefersLight })
+}
+
+function initialize(saved, prefersLight = false, blocked = false) {
   const dataset = {}
   let persisted = saved
   vm.runInNewContext(bootstrap, {
@@ -16,38 +20,40 @@ function initialize(saved, prefersDark = false, blocked = false) {
       getItem() { if (blocked === true) throw new Error('Storage blocked'); return saved },
       setItem(_key, value) { if (blocked) throw new Error('Storage read-only'); persisted = value },
     },
-    matchMedia: () => ({ matches: prefersDark }),
+    matchMedia: mediaFor(prefersLight),
   })
   return { dataset, persisted }
 }
 
-function expected(palette, dark = false) {
-  const resolved = palette === 'system' ? (dark ? 'midnight' : 'daylight') : palette
-  return { themePreference: palette, palette: resolved, theme: ['sand', 'daylight'].includes(resolved) ? 'light' : 'dark' }
+function expected(palette) {
+  return { palette, theme: ['sand', 'daylight'].includes(palette) ? 'light' : 'dark' }
 }
 
-test('new, invalid and blocked storage preserve the existing dark default before first paint', () => {
-  for (const saved of [null, '', 'broken', 'null', '[]', '42', '{"palette":"invalid"}']) {
-    assert.deepEqual(initialize(saved).dataset, expected('midnight'))
+test('first visit, invalid and blocked storage follow the system appearance before first paint', () => {
+  for (const saved of [null, '', 'broken', 'null', '[]', '42', '{"palette":"invalid"}', '{"palette":"system"}', '{"mode":"system"}']) {
+    assert.deepEqual(initialize(saved, false).dataset, expected('midnight'))
+    const light = initialize(saved, true)
+    assert.deepEqual(light.dataset, expected('daylight'))
+    assert.equal(light.persisted, saved, 'the system default is not saved, so it keeps following the system until chosen')
   }
-  assert.deepEqual(initialize(null, false, true).dataset, expected('midnight'))
+  assert.deepEqual(initialize(null, true, true).dataset, expected('daylight'))
 })
 
-test('the blocking bootstrap restores all six palettes and resolves System before first paint', () => {
-  for (const palette of options) {
-    for (const dark of [false, true]) {
-      assert.deepEqual(initialize(JSON.stringify({ palette }), dark).dataset, expected(palette, dark))
+test('the blocking bootstrap restores all six palettes regardless of the system appearance', () => {
+  for (const palette of palettes) {
+    for (const light of [false, true]) {
+      assert.deepEqual(initialize(JSON.stringify({ palette }), light).dataset, expected(palette))
     }
   }
 })
 
-test('all legacy modes and accents migrate to the default palettes or System', () => {
-  for (const mode of ['light', 'dark', 'system']) {
-    const palette = mode === 'system' ? 'system' : mode === 'light' ? 'daylight' : 'midnight'
+test('legacy light and dark modes with any accent migrate to Light and Dark', () => {
+  for (const mode of ['light', 'dark']) {
+    const palette = mode === 'light' ? 'daylight' : 'midnight'
     for (const accent of ['indigo', 'teal', 'blue', 'green', 'amber', 'rose', 'invalid']) {
-      for (const dark of [false, true]) {
-        const result = initialize(JSON.stringify({ mode, accent }), dark)
-        assert.deepEqual(result.dataset, expected(palette, dark))
+      for (const light of [false, true]) {
+        const result = initialize(JSON.stringify({ mode, accent }), light)
+        assert.deepEqual(result.dataset, expected(palette))
         assert.deepEqual(JSON.parse(result.persisted), { palette })
       }
     }
@@ -55,52 +61,47 @@ test('all legacy modes and accents migrate to the default palettes or System', (
   assert.deepEqual(initialize('{"mode":"light"}', false, 'write').dataset, expected('daylight'))
 })
 
-test('runtime persists palettes, follows System live, synchronizes legacy storage and tolerates blocked writes', async () => {
+test('runtime persists palettes, synchronizes legacy storage and tolerates blocked writes', async () => {
   const events = new Map()
-  const media = { matches: false, addEventListener(_type, listener) { this.change = listener } }
+  let prefersLight = true
   const saved = new Map()
-  const { dataset } = initialize('{"palette":"system"}')
+  const { dataset } = initialize(null, prefersLight)
   const meta = { content: '' }
   globalThis.document = { documentElement: { dataset }, querySelector: () => meta }
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => dataset.theme === 'dark' ? '#0a0c16' : '#f4f6fc' })
-  globalThis.matchMedia = () => media
+  globalThis.matchMedia = (query) => mediaFor(prefersLight)(query)
   globalThis.window = { addEventListener: (type, listener) => events.set(type, listener) }
   globalThis.localStorage = { setItem: (key, value) => saved.set(key, value) }
-  const { setTheme, parseTheme, PALETTES, THEME_OPTIONS } = await import('../src/theme.ts')
+  const { setTheme, parseTheme, PALETTES } = await import('../src/theme.ts')
   assert.deepEqual(PALETTES, palettes)
-  assert.deepEqual(THEME_OPTIONS, options)
-  for (const palette of options) {
+  assert.deepEqual(dataset, expected('daylight'))
+  assert.equal(meta.content, '#f4f6fc')
+  for (const palette of palettes) {
     setTheme({ palette })
     assert.deepEqual(dataset, expected(palette))
     assert.deepEqual(JSON.parse(saved.get('vibeobservatory.theme')), { palette })
   }
-  for (const value of [null, [], 42, 'broken', { palette: 'unknown' }]) {
+  prefersLight = false
+  for (const value of [null, [], 42, 'broken', { palette: 'unknown' }, { palette: 'system' }]) {
     assert.deepEqual(parseTheme(value), { palette: 'midnight' })
   }
-  setTheme({ palette: 'system' })
-  media.matches = true
-  media.change()
-  assert.deepEqual(dataset, expected('system', true))
-  assert.equal(meta.content, '#0a0c16')
   setTheme({ palette: 'sand' })
-  media.change()
-  assert.deepEqual(dataset, expected('sand'))
   events.get('storage')({ key: 'other', newValue: '{"palette":"night"}' })
   assert.equal(dataset.palette, 'sand')
-  for (const mode of ['light', 'dark', 'system']) {
-    const value = { mode, accent: 'teal' }
-    events.get('storage')({ key: 'vibeobservatory.theme', newValue: JSON.stringify(value) })
-    assert.deepEqual(dataset, expected(parseTheme(value).palette, true))
+  for (const mode of ['light', 'dark']) {
+    events.get('storage')({ key: 'vibeobservatory.theme', newValue: JSON.stringify({ mode, accent: 'teal' }) })
+    assert.deepEqual(dataset, expected(mode === 'light' ? 'daylight' : 'midnight'))
   }
   events.get('storage')({ key: 'vibeobservatory.theme', newValue: '{"palette":"graphite"}' })
   assert.equal(dataset.palette, 'graphite')
   localStorage.setItem = () => { throw new Error('Storage blocked') }
   assert.doesNotThrow(() => setTheme({ palette: 'slate' }))
   assert.equal(dataset.palette, 'slate')
+  prefersLight = true
   for (const newValue of [null, 'broken']) {
     events.get('storage')({ key: 'vibeobservatory.theme', newValue })
-    assert.deepEqual(dataset, expected('midnight'))
+    assert.deepEqual(dataset, expected('daylight'))
   }
   events.get('storage')({ key: null, newValue: null })
-  assert.deepEqual(dataset, expected('midnight'))
+  assert.deepEqual(dataset, expected('daylight'))
 })

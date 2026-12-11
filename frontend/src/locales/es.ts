@@ -3,15 +3,14 @@ import type { en } from './en'
 /** Spanish texts (Spain). A missing or extra key is a type error. */
 export const es: Record<keyof typeof en, string> = {
   'theme.label': 'Tema',
-  'theme.help': 'Elige una paleta de colores completa o sigue la apariencia del sistema. Se guarda en este navegador y se aplica al instante.',
+  'theme.help': 'Elige una paleta de colores. La primera vez, Oscuro o Claro según la apariencia del sistema. Se guarda en este navegador y se aplica al instante.',
   'theme.palette': 'Paleta de colores',
-  'theme.midnight': 'Medianoche · Índigo',
+  'theme.midnight': 'Oscuro · Índigo',
   'theme.graphite': 'Grafito · Turquesa',
   'theme.night': 'Azul noche · Azul',
   'theme.slate': 'Pizarra · Ámbar',
   'theme.sand': 'Arena · Verde',
-  'theme.daylight': 'Blanco · Índigo',
-  'theme.system': 'Sistema',
+  'theme.daylight': 'Claro · Índigo',
   // language and shared texts
   'lang.label': 'Idioma',
   'lang.en': 'English',

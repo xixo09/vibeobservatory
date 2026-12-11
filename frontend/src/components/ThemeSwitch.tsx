@@ -2,7 +2,7 @@ import { useLayoutEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n'
 import { Icon } from '../icons'
-import { THEME_OPTIONS, setTheme, useTheme } from '../theme'
+import { PALETTES, setTheme, useTheme } from '../theme'
 
 /** Native radios provide arrow-key navigation and announce the selected palette. */
 export function ThemeSwitch() {
@@ -66,7 +66,7 @@ export function ThemeSwitch() {
         <fieldset>
           <legend>{t('theme.palette')}</legend>
           <div className="theme-palettes">
-            {THEME_OPTIONS.map((palette) => <label key={palette}>
+            {PALETTES.map((palette) => <label key={palette}>
               <input type="radio" name={`${id}-palette`} value={palette} checked={theme.palette === palette}
                 onChange={() => setTheme({ palette })} />
               <span><i className="theme-swatch" data-palette-swatch={palette} aria-hidden="true" />{t(`theme.${palette}`)}</span>
