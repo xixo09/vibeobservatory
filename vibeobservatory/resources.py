@@ -120,8 +120,9 @@ def _command_paths(command: str) -> list[str]:
     command = _QUOTED_ARG_RX.sub(take_quoted, command)
     out = C.command_paths(command)
     clean = []
-    for p in quoted + out:
-        p = C.norm(p.rstrip(_ARG_TRIM)).rstrip("\\/")
+    # A quoted path is already whole: trimming it would cut 'C:\Program Files (x86)' to '...(x86'.
+    for p in [q.strip() for q in quoted] + [p.rstrip(_ARG_TRIM) for p in out]:
+        p = C.norm(p).rstrip("\\/")
         if len(p) <= 3 or p in clean or C.is_excluded(p) or _PROGRAM_RX.search(p) or _SYSTEM_RX.search(p):
             continue
         clean.append(p)
