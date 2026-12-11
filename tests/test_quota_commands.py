@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
@@ -175,14 +174,14 @@ def test_windows_and_wsl_do_not_merge_same_account(tmp_path, monkeypatch):
     assert len(quota.accounts(cfg)) == 2
 
 
-def test_t3_beats_newer_command_and_dedups_codex_home(tmp_path, monkeypatch):
+def test_fresh_t3_beats_newer_command_and_dedups_codex_home(tmp_path, monkeypatch):
     t3 = tmp_path / "t3" / "userdata"
     t3.mkdir(parents=True)
     caches = t3.parent / "caches"
     caches.mkdir()
     home = str(tmp_path / "codex")
     (t3 / "settings.json").write_text(json.dumps({"providerInstances": {"codex": {"driver": "codex", "config": {"homePath": home}}}}))
-    (caches / "codex.json").write_text(json.dumps({"usageLimits": {"checkedAt": quota._iso(NOW - timedelta(hours=2)),
+    (caches / "codex.json").write_text(json.dumps({"usageLimits": {"checkedAt": quota._iso(NOW - timedelta(minutes=10)),
         "windows": [{"kind": "session", "usedPercent": 20, "windowDurationMins": 300}]}}))
     cfg = Config(data_dir=tmp_path / "data", t3_dir=t3, antigravity_homes={}, quota_commands=True)
     agents = [Agent("codex", "codex", home, instance_id="codex"), Agent("codex", "codex", home)]
@@ -206,26 +205,27 @@ def test_config_interval_defaults_and_settings(tmp_path):
     assert merged["quota_command_interval_minutes"] == 12 and merged["quota_commands"] is False
 
 
-def test_t3_check_follows_path_map(tmp_path, monkeypatch):
-    t3 = tmp_path / "mapped" / "t3"
-    t3.mkdir(parents=True)
-    (t3 / "settings.json").write_text("{}")
-    agent_root = "Z:/agent" if os.name == "nt" else "/agent"  # agent-space path that only exists through the map
-    monkeypatch.setenv("OBSERVATORY_PATH_MAP", f"{agent_root}={tmp_path / 'mapped'}")
-    cfg = Config(data_dir=tmp_path, t3_dir=Path(agent_root) / "t3", quota_commands_consent="accepted", quota_commands=True)
-    assert not commands.commands_enabled(cfg)
-
-
-def test_t3_blocks_all_commands_even_when_consented(tmp_path, account):
+def test_t3_does_not_block_consented_commands(tmp_path):
     t3 = tmp_path / "t3"
     t3.mkdir()
     (t3 / "settings.json").write_text("{}")
     cfg = Config(data_dir=tmp_path, t3_dir=t3, quota_commands_consent="accepted", quota_commands=True)
-    assert not commands.commands_enabled(cfg)
-    with patch.object(commands.subprocess, "run") as run:
-        with pytest.raises(ValueError):
-            REAL_RUN(account, cfg, NOW)
-        run.assert_not_called()
+    assert commands.commands_enabled(cfg)
+
+
+@pytest.mark.parametrize("t3_age,scheduled", [(timedelta(minutes=10), False), (timedelta(minutes=45), True)])
+def test_stale_t3_reading_schedules_command(tmp_path, monkeypatch, t3_age, scheduled):
+    cfg = Config(data_dir=tmp_path, t3_dir=tmp_path / "no-t3", quota_commands_consent="accepted", quota_commands=True)
+    account = quota.Account("claude-a", "claude", "Claude", homes=[tmp_path / "home"], instance_id="claude")
+    window = {"kind": "session", "label": "Session", "duration_mins": 300, "used_percent": 20.0,
+              "remaining_percent": 80.0, "resets_at": None, "expired": False}
+    t3 = Mock(read=lambda acc, now: quota.Reading("t3", quota._iso(NOW - t3_age), [window], observed=True))
+    monkeypatch.setattr(quota, "sources", lambda cfg: [t3])
+    monkeypatch.setattr(quota, "accounts", lambda cfg: [account])
+    manager = commands.command_manager(cfg)
+    with patch.object(manager, "select_and_schedule", return_value=None) as schedule:
+        quota.collect(cfg, NOW)
+    assert schedule.called is scheduled
 
 
 def test_foreign_environment_never_runs_through_a_path_mapping(account):

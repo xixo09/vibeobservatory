@@ -427,6 +427,12 @@ def caches_dir(cfg) -> Path:
     return paths.io_path(str(Path(cfg.t3_dir).parent / "caches"))
 
 
+def _is_stale(reading: Reading, now: datetime) -> bool:
+    checked = _parse(reading.checked_at)
+    return (checked is None or (now - checked).total_seconds() > STALE_SECONDS or
+            any(w["expired"] for w in reading.windows))
+
+
 def collect(cfg, now: datetime | None = None) -> dict:
     """`/api/quota`: every enabled account with a reading or a T3 instance, newest reading per source order."""
     now = now or datetime.now(timezone.utc)
@@ -443,8 +449,9 @@ def collect(cfg, now: datetime | None = None) -> dict:
                 reading = r
                 break
             reading = reading or r  # keep an empty T3 reading (unavailable reason) if nothing better comes
-        # T3 windows always win, including old ones. Other accounts may use CLI readings.
-        if not (reading and reading.source == "t3" and reading.windows):
+        # Fresh T3 windows win. A stale T3 reading (older than STALE_SECONDS or with an expired window)
+        # may be refreshed by a consented CLI command; the newest reading is then shown.
+        if not (reading and reading.source == "t3" and reading.windows and not _is_stale(reading, now)):
             reading = manager.select_and_schedule(cfg, acc, reading, activity, now)
         if reading is None and not acc.instance_id:
             continue
@@ -456,8 +463,7 @@ def collect(cfg, now: datetime | None = None) -> dict:
             "observed": bool(reading and reading.observed and reading.windows),
             "profiles": acc.profiles, "homes": [str(h) for h in acc.homes],
             "warning": manager.warning(acc),
-            "stale": bool(checked and ((now - checked).total_seconds() > STALE_SECONDS or
-                                      any(w["expired"] for w in reading.windows))),
+            "stale": bool(checked and _is_stale(reading, now)),
             "windows": reading.windows if reading else [],
             "reset_credits": reading.reset_credits if reading else None,
             "unavailable": reading.unavailable if reading and not reading.windows else None,

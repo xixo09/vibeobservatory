@@ -666,7 +666,7 @@ export const en = {
   'quota.claudeCommand': 'Query Claude with /usage',
   'quota.commandInterval': 'Minimum minutes between queries (at least 5)',
   'quota.commandsHelp': 'Only for accounts active in the last 24 h with data older than 30 min. Claude runs with --settings \'{"disableAllHooks":true}\' so your hooks do not fire; agy usage opens no session and Codex is read from its logs.',
-  'quota.consentHelp': 'If you accept, Observatory will check consumption in the background using official tool commands (claude -p "/usage" --no-session-persistence, with hooks disabled for that call, and agy usage), without spending model tokens or reading credentials. When T3 is present, its cache is used and no commands run. Codex quota is read from its local logs.',
+  'quota.consentHelp': 'If you accept, Observatory will check consumption in the background using official tool commands (claude -p "/usage" --no-session-persistence, with hooks disabled for that call, and agy usage), without spending model tokens or reading credentials. When T3 is present, its cache is used, and a command runs only when its data is more than 30 minutes old. Codex quota is read from its local logs.',
   'quota.consentAccepted': 'Consumption queries accepted',
   'quota.consentDeclined': 'Consumption queries declined; all command switches are disabled',
   'quota.consentUnknown': 'Consumption queries have not been accepted; no commands will run',
