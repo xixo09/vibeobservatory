@@ -124,6 +124,8 @@ h2 { margin: 0; font-size: 14px; font-weight: 600; }
 
 /* ------------------------------------------------------------ topbar */
 .topbar { display: flex; align-items: center; gap: 12px; padding: 14px 30px 0; flex: none; }
+.main > .topbar { width: 100%; max-width: 1680px; }
+.topbar h1.tb-title { margin: 0; font-size: 24px; line-height: 30px; white-space: nowrap; }
 .tb-item { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .tb-item select { font-size: 12px; padding: 5px 12px; }
 .tb-btn, .pill-btn {
@@ -496,6 +498,7 @@ tr:hover td:last-child { border-radius: 0 10px 10px 0; }
   .shell { grid-template-columns: 240px 1fr; }
   .grid-2 { grid-template-columns: 1fr; }
   .page { padding: 20px 16px 40px; }
+  .main > .topbar { padding-left: 16px; padding-right: 16px; }
 }
 @media (max-width: 760px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -979,8 +982,9 @@ p.note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.45; }
 
 /* ---------------------------------------------------------------- Live button (header) and its popover */
 .livewrap { position: relative; flex: none; }
+.livewrap.live-slot { flex: 0 1 auto; min-width: 150px; }
 .livebtn {
-  display: inline-flex; align-items: center; gap: 7px; width: 300px; padding: 5px 10px 5px 12px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; width: 300px; max-width: 100%; padding: 5px 10px 5px 12px; border-radius: 999px; cursor: pointer;
   font: inherit; font-size: 12px; text-align: left; color: var(--data-success); background: var(--success-a08); border: 1px solid var(--success-a25);
   transition: background .2s, border-color .2s;
 }
@@ -1126,7 +1130,7 @@ tr.hfresh td { animation: hfresh 2.4s ease-out; }
   padding: 16px; border: 1px solid var(--line-2); border-radius: var(--r-md);
   background: var(--panel); color: var(--text); box-shadow: var(--shadow);
 }
-.topbar { flex-wrap: wrap; }
+@media (max-width: 1200px) { .topbar { flex-wrap: wrap; } }
 .theme-menu fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .theme-menu legend { margin-bottom: 8px; padding: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .theme-palettes { display: grid; gap: 5px; }

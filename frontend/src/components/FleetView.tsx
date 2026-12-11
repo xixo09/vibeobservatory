@@ -218,11 +218,6 @@ export function FleetView({ data, now, ui }: { data: AgentsResponse; now: number
 
   return (
     <div className="page fleet">
-      <header className="page-head">
-        <h1>{t('fleet.title')}</h1>
-        <a className="pill-btn" href="#/map"><Icon name="map" size={14} /> {t('fleet.openMap')}</a>
-      </header>
-
       <div className="kpis k4">
         <Kpi label={t('fleet.workingNow')} value={main + subsRunning + localRunning}
           sub={`${subsRunning ? `${tn('fleet.subsRunning', subsRunning)} · ` : ''}${tn('fleet.openThreads', open.length + data.outside.length)}`}

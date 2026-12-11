@@ -204,7 +204,9 @@ export default function App() {
       <Sidebar projects={data?.projects} agents={data?.agents ?? []} outside={data?.outside ?? []} route={route} now={obs.now} onSearch={() => setPalette(true)} />
       <div className="main">
         <header className="topbar">
+          {route.view === 'fleet' && <h1 className="tb-title">{t('fleet.title')}</h1>}
           <span className="spacer" />
+          {route.view === 'fleet' && <a className="pill-btn" href="#/map"><Icon name="map" size={14} /> {t('fleet.openMap')}</a>}
           {importing && obs.status && <span className="tb-item">{t('app.importing', { done: obs.status.files_done, total: obs.status.files_total })}</span>}
           {obs.clientMode !== 'clear' && <span className="tb-item" title={t('app.clientsHiddenTitle')}>{t('app.clientsHidden')}</span>}
           {(route.view === 'fleet' || route.view === 'agent' || route.view === 'session') && (
