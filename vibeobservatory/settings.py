@@ -283,15 +283,21 @@ def merge(data: dict, body: SettingsIn, scopes: dict[str, str] | None = None) ->
         out["fx"] = cur
     if body.agents is not None:
         pins = [dict(p) for p in out.get("profiles") or [] if isinstance(p, dict)]
-        by_id = {p.get("id"): p for p in pins}
+        def home_key(home: object) -> str | None:
+            return paths.same_file_key(paths.io_path(home)) if isinstance(home, str) and home else None
+
         for a in body.agents:
-            pin = by_id.get(a.id)
+            # Same rule as discovery: a pin belongs to its home. Two agents can share an id (a T3 Codex instance
+            # and the standalone ~/.codex), so matching by id alone would switch off the wrong one.
+            key = home_key(a.home)
+            pin = next((p for p in pins if key and home_key(p.get("home")) == key), None)
+            if pin is None:
+                pin = next((p for p in pins if p.get("id") == a.id and (not key or not p.get("home"))), None)
             if pin is None:
                 pin = {"id": a.id, "driver": a.driver, "home": a.home}
                 if scopes and scopes.get(a.id):
                     pin["scope"] = scopes[a.id]  # keep the scope the agent has today (legacy keys included)
                 pins.append(pin)
-                by_id[a.id] = pin
             elif a.home and not pin.get("home"):
                 pin["home"] = a.home
             pin["label"] = a.label
