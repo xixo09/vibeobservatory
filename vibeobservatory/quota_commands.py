@@ -195,6 +195,16 @@ def preferred_account(account: Account, rows: list[dict]) -> Account:
     return replace(account, homes=sorted(account.homes, key=rank, reverse=True))
 
 
+def find_cli(name: str) -> str | None:
+    """PATH first, then the native installers' user folder (~/.local/bin): a server started before the
+    installer updated PATH would otherwise never find the CLI."""
+    found = shutil.which(name)
+    if found:
+        return found
+    candidate = Path.home() / ".local" / "bin" / (name + ".exe" if os.name == "nt" else name)
+    return str(candidate) if candidate.is_file() and os.access(candidate, os.X_OK) else None
+
+
 def run_command(account: Account, cfg, now: datetime) -> Reading:
     if not query_allowed(cfg, account):
         raise ValueError("quota_commands_not_allowed")
@@ -202,7 +212,7 @@ def run_command(account: Account, cfg, now: datetime) -> Reading:
     home = command_home(account)
     if not home:
         raise ValueError("foreign_environment")
-    executable = shutil.which("claude" if account.driver == "claude" else "agy")
+    executable = find_cli("claude" if account.driver == "claude" else "agy")
     if not executable or Path(executable).suffix.lower() in (".cmd", ".bat", ".ps1"):
         raise ValueError("cli_unavailable")  # never silently start a shell on Windows
     keep = {"PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR",
