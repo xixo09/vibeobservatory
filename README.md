@@ -195,6 +195,7 @@ With pipx, use `pythonw.exe` under `pipx environment --value PIPX_LOCAL_VENVS` i
 - *Port in use*: `vibeobservatory serve --port 8766`.
 - *An agent is missing*: run `vibeobservatory agents`; if its home is not listed, add it to `profiles` as above. Settings changes are picked up within about ten seconds.
 - *Logs*: `%LOCALAPPDATA%\vibeobservatory\server.log`.
+- *`ImportError` or "an Application Control policy has blocked this file" for `_pydantic_core` (or for `python.exe` / `vibeobservatory.exe`)*: Windows Smart App Control, or an App Control for Business policy, is enforcing and blocks unsigned native files. Check with `(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy').VerifiedAndReputablePolicyState`: `1` (on) blocks; `2` (evaluation) and `0` (off) do not. A signed python.org interpreter and `python -m vibeobservatory serve` avoid the launcher and uv's Python, but `pydantic_core` is still blocked. The only fix is to turn Smart App Control off (Windows Security › App & browser control) or ask the policy owner for an exception. That is the user's decision; do not change it on their behalf.
 
 ### T3 Code on WSL
 
