@@ -195,10 +195,30 @@ def preferred_account(account: Account, rows: list[dict]) -> Account:
     return replace(account, homes=sorted(account.homes, key=rank, reverse=True))
 
 
+def _registry_path() -> str:
+    """Windows: the user and machine PATH as stored now, which a process started earlier does not see."""
+    if os.name != "nt":
+        return ""
+    import winreg
+    parts = []
+    for root, key in ((winreg.HKEY_CURRENT_USER, r"Environment"),
+                      (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, key) as handle:
+                parts.append(os.path.expandvars(str(winreg.QueryValueEx(handle, "Path")[0])))
+        except OSError:
+            pass
+    return os.pathsep.join(p for p in parts if p)
+
+
 def find_cli(name: str) -> str | None:
-    """PATH first, then the native installers' user folder (~/.local/bin): a server started before the
-    installer updated PATH would otherwise never find the CLI."""
+    """PATH first, then the PATH stored in the registry now and the native installers' user folder (~/.local/bin):
+    a server started before the installer updated PATH would otherwise never find the CLI."""
     found = shutil.which(name)
+    if found:
+        return found
+    stored = _registry_path()
+    found = shutil.which(name, path=stored) if stored else None
     if found:
         return found
     candidate = Path.home() / ".local" / "bin" / (name + ".exe" if os.name == "nt" else name)

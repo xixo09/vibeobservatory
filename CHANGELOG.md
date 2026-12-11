@@ -22,6 +22,7 @@
 - Narrow windows: the phone-width «Projects» list opens with its threads instead of an empty strip, and between 760 and 1000 px the sidebar logo fits and the four fleet figures wrap into two rows.
 - Claude `/usage` output with progress segments (`· 24m of 5h ·`, `· day 7 of 7 ·`) is parsed; an unrecognized format shows its own warning instead of "command failed".
 - Quota commands find Claude Code's native `claude.exe` in `~/.local/bin` when its installer did not add it to `PATH`.
+- On Windows, quota commands also look in the `PATH` stored in the registry, so a CLI installed after the server started (such as `agy`) is found without a restart.
 - Switching off an agent in Settings no longer affects another agent with the same id, such as a T3 Codex instance and the standalone `~/.codex`. Each saved agent now follows its home folder.
 
 ### Removed
