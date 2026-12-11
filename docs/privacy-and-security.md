@@ -28,6 +28,8 @@ Client scopes in `clear` mode keep readable names. With `label`, configured clie
 
 ## Outbound traffic
 
-By default the app makes no outbound internet requests. Monitoring adds no model calls, hooks, telemetry, or MCP servers. The optional exchange-rate updater in `fx.py` attempts a download at most once in 24 hours, using a fixed HTTPS endpoint at the European Central Bank and sending no user data or cookies.
+By default the app makes no outbound internet requests. Monitoring adds no model calls, hooks, telemetry, or MCP servers.
+
+After explicit consent in Setup or Settings, quota queries run the official `claude -p "/usage"` and `agy usage --json` commands in the background. Those CLIs contact their providers with the user's own sign-in to report usage; Observatory never reads their credentials, passes no prompt, disables hooks and MCP servers for the Claude call, and rejects any response that is not a zero-cost local `/usage` result. Nothing runs without saved consent, and revoking it stops queued commands. See [Quota queries](../README.md#quota-queries). The optional exchange-rate updater in `fx.py` attempts a download at most once in 24 hours, using a fixed HTTPS endpoint at the European Central Bank and sending no user data or cookies.
 
 The downloader limits the response to 64 KiB, uses a 10-second socket timeout and checks a 20-second elapsed-time budget while reading the body. It permits up to two redirects within the same HTTPS host and reference-rate path prefix. XML containing `DOCTYPE` or `ENTITY` declarations is rejected before parsing, and the USD rate and date are validated. A failed refresh retains the last valid rate.
