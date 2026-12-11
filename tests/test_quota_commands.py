@@ -137,7 +137,7 @@ def test_command_has_no_shell_secrets_or_stdin(tmp_path, account, monkeypatch):
         r = REAL_RUN(account, cfg, NOW)
     args, kwargs = mock.call_args
     assert "--no-session-persistence" in args[0] and args[0][1:3] == ["-p", "/usage"]
-    assert args[0][-2:] == ["--settings", '{"disableAllHooks":true}']
+    assert args[0][-3:] == ["--settings", '{"disableAllHooks":true}', "--strict-mcp-config"]
     assert kwargs["shell"] is False and kwargs["timeout"] == 30
     assert kwargs["stdin"] == subprocess.DEVNULL
     assert "ANTHROPIC_API_KEY" not in kwargs["env"] and "CODEX_HOME" not in kwargs["env"]
@@ -363,3 +363,33 @@ def test_accept_consent_preserves_explicit_false_switches(tmp_path, monkeypatch)
     assert saved_view["quota_commands"] is True
     assert saved_view["quota_command_claude"] is False
     assert saved_view["quota_command_agy"] is True
+
+
+def test_empty_t3_reading_schedules_command(tmp_path, account):
+    cfg = Config(data_dir=tmp_path, t3_dir=tmp_path / "no-t3", quota_commands_consent="accepted", quota_commands=True)
+    manager = commands.CommandManager(tmp_path)
+    empty = quota.Reading("t3", quota._iso(NOW), [], unavailable="not_supported")
+    with patch.object(commands.threading, "Thread") as thread:
+        manager.select_and_schedule(cfg, account, empty, activity(account), NOW)
+    thread.assert_called_once()
+
+
+def test_new_consent_clears_unsafe_disable(tmp_path, account):
+    manager = commands.CommandManager(tmp_path)
+    manager.state[account.id] = {"disabled": True, "warning": "unsafe_claude_usage"}
+    manager.clear_disabled()
+    assert manager.state[account.id] == {"disabled": False, "warning": None}
+    assert not commands.CommandManager(tmp_path).state[account.id]["disabled"]
+
+
+def test_claude_account_key_keeps_only_account_uuid(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": "u-1", "emailAddress": "x@example.com"},
+                                                     "primaryApiKey": "placeholder"}))
+    cfg = Config(data_dir=tmp_path / "data")
+    with patch.object(quota.json, "load", wraps=quota.json.load) as load:
+        key = quota.claude_account_key(home, cfg)
+    assert key and len(key) == 64
+    hook = load.call_args.kwargs["object_pairs_hook"]
+    assert hook([("emailAddress", "x"), ("accountUuid", "u")]) == {"accountUuid": "u"}

@@ -207,13 +207,15 @@ def run_command(account: Account, cfg, now: datetime) -> Reading:
         raise ValueError("cli_unavailable")  # never silently start a shell on Windows
     keep = {"PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR",
             "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "TZ", "XDG_CONFIG_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR",
-            "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"}
+            "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS",
+            "CLAUDE_CODE_GIT_BASH_PATH", "PROGRAMFILES", "PATHEXT", "COMSPEC"}
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     if account.driver == "claude":
         # /usage is a local command, but Claude still starts a session and runs the home's SessionStart hooks.
         # Settings passed here apply to this invocation only and are never saved.
+        # --strict-mcp-config without --mcp-config: no MCP server is started for this check.
         args = [executable, "-p", "/usage", "--no-session-persistence", "--output-format", "json",
-                "--settings", HOOKLESS_SETTINGS]
+                "--settings", HOOKLESS_SETTINGS, "--strict-mcp-config"]
         env["CLAUDE_CONFIG_DIR"] = str(home)
     elif account.driver == "gemini":
         # agy has no documented home selector. Only query the native CLI's default account.
@@ -255,6 +257,21 @@ class CommandManager:
         tmp.write_text(json.dumps(self.state), encoding="utf-8")
         tmp.replace(self.dir / "quota_commands.json")
 
+    def clear_disabled(self) -> None:
+        """A new consent decision re-enables sources disabled by an unsafe /usage response."""
+        with self.lock:
+            changed = False
+            for entry in self.state.values():
+                if entry.get("disabled"):
+                    entry["disabled"] = False
+                    entry["warning"] = None
+                    changed = True
+            if changed:
+                try:
+                    self._save()
+                except OSError:
+                    pass
+
     def warning(self, account: Account) -> str | None:
         with self.lock:
             return self.state.get(account.id, {}).get("warning")
@@ -282,7 +299,7 @@ class CommandManager:
                           key=lambda r: r.checked_at or "", default=fallback)
             checked = _parse(reading.checked_at) if reading else None
             attempt = _parse(entry.get("attempt_at"))
-            stale = checked is None or _is_stale(reading, now)
+            stale = checked is None or not reading.windows or _is_stale(reading, now)
             due = attempt is None or (now - attempt).total_seconds() >= max(5, cfg.quota_command_interval_minutes) * 60
             if (allowed and stale and due and not entry.get("disabled") and command_home(account)
                     and account.id not in self.running and len(self.running) < MAX_WORKERS and active(account, rows, now)):
@@ -308,6 +325,8 @@ class CommandManager:
             reading = run_command(account, cfg, now)
         except UnsafeUsage:
             warning, disabled = "unsafe_claude_usage", True
+        except ValueError as exc:
+            warning = "cli_unavailable" if str(exc) == "cli_unavailable" else "command_failed"
         except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             warning = "command_failed"
         finally:

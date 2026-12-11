@@ -878,6 +878,9 @@ def put_settings(body: settings.SettingsIn):
     except (OSError, ValueError, TypeError) as exc:
         log.exception("config.json not written")
         raise HTTPException(500, "config.json not written") from exc
+    if body.quota_commands_consent is not None:
+        from .quota_commands import command_manager
+        command_manager(CONFIG).clear_disabled()
     if body.orchestrators is not None:
         # Read on every fleet request: applied at once so T3 leaves (or returns to) the fleet without the ~10 s reload.
         fresh = load_config(CONFIG.data_dir, discover=False)
@@ -1022,7 +1025,8 @@ STAT_SUMS = stats_rollup.U_SUMS
 
 # Per session: what the stats group by (profile, provider, project) and where it ran.
 STATS_SESSIONS_SQL = f"""
-SELECT s.session_key, s.profile, s.provider, COALESCE(th.project_title, s.project_label, '—') AS project,
+SELECT s.session_key, s.profile, s.provider,
+       COALESCE(CASE WHEN orchestrator_on('t3') THEN th.project_title END, s.project_label, '—') AS project,
        {ORIGIN_SQL} AS origin
 FROM sessions s
 LEFT JOIN t3_native n ON n.native_id = s.native_id
