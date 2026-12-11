@@ -72,7 +72,7 @@ export function LiveButton({ obs, ui }: { obs: ObservatoryState; ui: UiConfig })
   }
   const label = `${text} · ${summary}`
   return (
-    <div className="livewrap" ref={wrap}>
+    <div className="livewrap live-slot" ref={wrap}>
       <button ref={btn} type="button" className={`livebtn ${health}`} aria-expanded={open} aria-controls={open ? id : undefined}
         aria-haspopup="dialog" title={err ? `${label}\n${t('live.lastError', { error: err })}` : label}
         aria-label={t('live.buttonLabel', { state: text, now: summary })} onClick={toggle}>
