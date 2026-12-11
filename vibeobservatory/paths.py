@@ -164,6 +164,17 @@ def basename(path: str | None) -> str:
     return flavour(p).basename(p)
 
 
+# Folders a desktop app creates for a chat started without a project: the Codex app's
+# Documents/Codex/<date>/<slug> and Claude Desktop's scratch-workspaces/... (observed on Windows).
+_APP_SCRATCH_RX = re.compile(r"[\\/](?:Documents[\\/]Codex[\\/]\d{4}-\d{2}-\d{2}[\\/][^\\/]+|[^\\/]*scratch-workspaces[\\/].*)[\\/]?$",
+                             re.IGNORECASE)
+
+
+def is_app_scratch(path: str | None) -> bool:
+    """True for a folder a desktop app made up for a chat with no project: it names no project."""
+    return bool(path) and bool(_APP_SCRATCH_RX.search(norm(path)))
+
+
 def join(base: str, rel: str) -> str:
     """Join and normalize in the flavour of `base` (or of `rel` when absolute)."""
     if is_abs(rel):

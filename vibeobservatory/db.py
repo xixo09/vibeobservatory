@@ -4,6 +4,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from . import paths
 from .sqlite_reader import sqlite_uri
 
 SCHEMA = """
@@ -327,6 +328,11 @@ def init_db(path: Path) -> sqlite3.Connection:
         "UPDATE OR IGNORE events SET source_ref = replace(source_ref, ':step:', ':prompt:')"
         " WHERE source = 'gemini_jsonl' AND kind = 'prompt' AND source_ref LIKE '%:step:%'"
     )
+    # Chats a desktop app started without a project were labelled with its made-up folder: no project.
+    scratch = [(r[0],) for r in con.execute(
+        "SELECT session_key, cwd FROM sessions WHERE project_label <> '—'"
+        " AND (cwd LIKE '%Codex%' OR cwd LIKE '%scratch-workspaces%')") if paths.is_app_scratch(r[1])]
+    con.executemany("UPDATE sessions SET project_label = '—' WHERE session_key = ?", scratch)
     # Full rebuild on startup guarantees zero drift after crashes or backfill commands.
     backfill_session_stats(con, full=True)
     con.commit()

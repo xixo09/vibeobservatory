@@ -145,3 +145,18 @@ class TestScopesFromConfig(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AppScratchFolderTests(unittest.TestCase):
+    def test_desktop_chats_without_project_have_no_project(self):
+        for cwd in (r"C:\Users\demo\Documents\Codex\2026-12-11\porq",
+                    "/Users/demo/Documents/Codex/2026-12-11/te/",
+                    r"C:\Users\demo\AppData\Local\Claude-Data\claude_x\scratch-workspaces\a1\b2\scratch-2026-12-11-ca2bc9"):
+            self.assertTrue(P.is_app_scratch(cwd), cwd)
+            self.assertEqual(C.project_label(cwd), "—")
+
+    def test_real_folders_keep_their_project(self):
+        for cwd in (r"C:\work\Codex", r"C:\Users\demo\Documents\Codex", r"C:\Users\demo\Documents\Codex\2026-12-11",
+                    r"C:\Users\demo\Documents\Codex\2026-12-11\porq\src", "/home/demo/code/app"):
+            self.assertFalse(P.is_app_scratch(cwd), cwd)
+            self.assertNotEqual(C.project_label(cwd), "—")

@@ -259,7 +259,7 @@ def scope_for_path(path: str | None, profile_scope: str) -> str:
 
 
 def project_label(cwd: str | None) -> str:
-    if not cwd:
+    if not cwd or paths.is_app_scratch(cwd):
         return "—"
     s = scope_of(cwd, "client")
     name = client_name(cwd)
