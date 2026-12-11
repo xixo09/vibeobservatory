@@ -12,7 +12,7 @@ import { fleetProjects, localSessionActive, projectRoots } from '../fleetProject
 import { groupByProject, projectName } from '../project'
 import { href } from '../route'
 import type { Route } from '../route'
-import { CHILD_STATUS, loopSuspect, STATUS } from '../status'
+import { CHILD_STATUS, STATUS } from '../status'
 import type { AgentThread, ChildAgent, ProjectSummary, SessionSummary } from '../types'
 import { ProjectHeader } from './ProjectHeader'
 
@@ -57,7 +57,6 @@ function AgentRow({ a, kids, route, now, depth, open, onToggle }: {
 }) {
   const st = STATUS[a.status]
   const s = a.session
-  const loop = loopSuspect(s?.recent)
   const children = kids.get(a.thread_id) ?? []
   const maxCtx = s?.max_context_tokens ?? a.max_context_tokens
   const pct = contextPct(s?.current_context, maxCtx)
@@ -88,7 +87,6 @@ function AgentRow({ a, kids, route, now, depth, open, onToggle }: {
                   </>}
               </span>
               {s && <span className="ptag mini" style={{ '--c': providerColor(s.profile) } as CSSProperties} title={`${s.agent_label} · ${s.model ?? ''}`}>{shortModel(s.model)}</span>}
-              {loop && <span className="schip warn" title={t('side.repeats', { target: loop.target ?? '' })}>{t('side.loop')}</span>}
             </span>
           </span>
         </a>

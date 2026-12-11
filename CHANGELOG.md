@@ -16,6 +16,10 @@
 - Profile ids are kept per home in `profile_ids.json`, so installing or removing T3 Code no longer splits a profile's history.
 - Detected Claude homes that are copies of another home are skipped and listed in Settings.
 
+### Removed
+
+- The "possible loop" warning. It fired on any four calls in a row to the same tool, so batch work such as reading one message after another raised it constantly.
+
 ## [0.1.1]
 
 ### Added
