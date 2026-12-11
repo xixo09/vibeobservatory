@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t, tn } from './i18n'
 import { takeNewCompactions } from './compaction'
 import { playChime, unlockAudio } from './sound'
-import type { AgentStatus, AgentThread, ChildStatus, ObsEvent, SessionSummary } from './types'
+import type { AgentStatus, AgentThread, ChildStatus, SessionSummary } from './types'
 
 /** Labels are getters: they follow the current language. */
 export const STATUS: Record<AgentStatus, { readonly label: string; color: string }> = {
@@ -15,15 +15,6 @@ export const STATUS: Record<AgentStatus, { readonly label: string; color: string
 
 /** Worth a look, but nobody is blocked waiting for the user. */
 const WARN = 'var(--data-warning)'
-
-/** Same target repeated in a row: a cheap signal of an agent stuck in a loop. */
-export function loopSuspect(recent: ObsEvent[] | undefined, n = 4): ObsEvent | null {
-  const r = (recent ?? []).filter((e) => e.kind !== 'prompt' && e.kind !== 'instructions')
-  if (r.length < n) return null
-  const first = r[0]
-  if (!first.target) return null
-  return r.slice(0, n).every((e) => e.target === first.target && e.kind === first.kind) ? first : null
-}
 
 export interface Toast {
   id: number
@@ -143,12 +134,12 @@ export const CTX_WARN = 70
 
 export interface Attention {
   thread: AgentThread
-  kind: 'approval' | 'error' | 'loop' | 'context' | 'secrets'
+  kind: 'approval' | 'error' | 'context' | 'secrets'
   text: string
   color: string
 }
 
-/** Threads that need the user: approvals, errors, suspected loops, context above CTX_WARN %, secrets accesses. */
+/** Threads that need the user: approvals, errors, context above CTX_WARN %, secrets accesses. */
 export function needsAttention(agents: AgentThread[], secretsVisible: boolean): Attention[] {
   const out: Attention[] = []
   for (const a of agents) {
@@ -156,14 +147,12 @@ export function needsAttention(agents: AgentThread[], secretsVisible: boolean): 
     const s = a.session
     if (a.status === 'approval') out.push({ thread: a, kind: 'approval', color: STATUS.approval.color, text: approvalReason(a) })
     if (a.status === 'error') out.push({ thread: a, kind: 'error', color: STATUS.error.color, text: t('att.error') })
-    const loop = loopSuspect(s?.recent)
-    if (loop && a.status === 'working') out.push({ thread: a, kind: 'loop', color: WARN, text: t('att.loop', { target: (loop.target ?? '').slice(0, 40) }) })
     const max = s?.max_context_tokens ?? a.max_context_tokens
     const pct = s?.current_context != null && max ? Math.round((s.current_context / max) * 100) : null
     if (pct != null && pct >= CTX_WARN) out.push({ thread: a, kind: 'context', color: pct >= 90 ? STATUS.error.color : WARN, text: t('att.context', { pct }) })
     if (secretsVisible && (s?.audit?.secrets ?? 0) > 0) out.push({ thread: a, kind: 'secrets', color: 'var(--data-secrets)', text: tn('att.secrets', s!.audit!.secrets) })
   }
-  const rank = { approval: 0, error: 1, loop: 2, context: 3, secrets: 4 }
+  const rank = { approval: 0, error: 1, context: 2, secrets: 3 }
   return out.sort((x, y) => rank[x.kind] - rank[y.kind])
 }
 

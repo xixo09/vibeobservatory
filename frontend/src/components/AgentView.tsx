@@ -9,7 +9,7 @@ import type { GraphAgent } from '../graph'
 import { ago, clock, fmtInt, reasonLabel, t, tn } from '../i18n'
 import { Icon } from '../icons'
 import { go } from '../route'
-import { CHILD_STATUS, loopSuspect, STATUS } from '../status'
+import { CHILD_STATUS, STATUS } from '../status'
 import type { AgentsResponse, AgentThread, ChildAgent, ObsEvent, SessionDetail, SessionSummary } from '../types'
 import { ContextChart } from './ContextChart'
 import { CatIcon, EventLine, TimelineRow } from './Events'
@@ -126,7 +126,6 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
       .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)).slice(0, 40)
   }, [events, feed, s, sessionKey, subagents])
   const latest = recent.find((e) => e.session_key === sessionKey)
-  const loop = loopSuspect(s?.recent)
   const inCategory = (e: ObsEvent, c: string) => e.category === c || ((e.detail as { also?: string[] } | null)?.also ?? []).includes(c)
   const timeline = [...events].reverse().filter((e) => trace ? trace.match(e) : !filter || inCategory(e, filter))
   /** Loaded events per Log filter (the number shown on each pill). */
@@ -173,7 +172,6 @@ export function AgentView({ thread, sessionKey, data, feed, touched, now }: Prop
             {!compacting && compacted && (
               <span className="cmp-tag" title={compactedText(thread?.compaction?.before, thread?.compaction?.after)}>{compacted}</span>
             )}
-            {loop && <span className="schip warn" title={loop.target ?? ''}>{t('agent.loop', { target: (loop.target ?? '').slice(0, 40) })}</span>}
             {s && <>
               <span className="meta-item prov" style={{ '--c': providerColor(s.profile) } as CSSProperties}>{s.agent_label}</span>
               <span className="meta-item mono">{shortModel(s.model)}</span>
