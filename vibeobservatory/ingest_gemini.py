@@ -536,6 +536,8 @@ def ingest_file(store: Store, entrypoint: str, path: str) -> int:
             content = str(d.get("content") or "")
             is_error = (d.get("status") == "ERROR") or bool(_NONZERO_EXIT_RX.search(content[:400]))
             store.set_tool_result(key, f"step:{step_idx}", len(content), is_error, ts)
+            if "http" in content:  # a search_web result: keep the domains it returned
+                store.set_sources(key, f"step:{step_idx}", content)
 
     archived, archived_at = _archive_state(home, conv_id, meta)
     store.set_archived(key, archived, archived_at, "observed")

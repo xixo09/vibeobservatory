@@ -433,7 +433,13 @@ def ingest_file(store: Store, path: str) -> int:
                 atype = str(action.get("type") or "").replace("_", "").lower()  # openPage / open_page
                 url = action.get("url") if atype in ("openpage", "findinpage") else None
                 q = url or it.get("query") or action.get("query") or action.get("url")
+                results = [r for r in it.get("results") or [] if isinstance(r, dict)]
                 detail = {"results": len(it.get("results") or [])}
+                queries = [q for q in action.get("queries") or [] if isinstance(q, str) and q.strip()]
+                if len(queries) > 1:  # one call, several searches: the target shows only the first
+                    detail["queries"] = [C.truncate(C.redact_text(q)) for q in queries[:8]]
+                if not url and (sources := C.web_sources([r.get("url") or r.get("domain") or "" for r in results])):
+                    detail["sources"] = sources
                 if atype == "findinpage" and action.get("pattern"):
                     detail["pattern"] = C.truncate(C.redact_text(str(action["pattern"])))
                 if store.add_event(key, ts, "web_fetch" if url else "web_search", "internet", SOURCE, iref,

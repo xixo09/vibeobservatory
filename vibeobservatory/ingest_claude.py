@@ -441,6 +441,9 @@ def ingest_file(store: Store, profile: str, path: str) -> int:
                 for b in content:
                     if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id"):
                         store.set_tool_result(key, b["tool_use_id"], _text_len(b.get("content")), bool(b.get("is_error")), ts)
+                        text = b.get("content") if isinstance(b.get("content"), str) else json.dumps(b.get("content"))
+                        if "http" in text:  # a WebSearch result lists its links: keep their domains
+                            store.set_sources(key, b["tool_use_id"], text)
             elif d.get("isCompactSummary"):
                 store.add_event(key, ts, "compaction_summary", "instructions", SOURCE, f"{key}:{ref}",
                                 est_tokens=_text_len(content) // 4, evidence="observed",

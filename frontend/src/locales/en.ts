@@ -89,6 +89,7 @@ export const en = {
   'op.load': 'loads',
   'op.call': 'calls',
   'op.fetch': 'opens',
+  'op.result': 'in search results',
   'op.run': 'runs',
   'op.delegate': 'delegates',
   'op.spawn': 'launches',
