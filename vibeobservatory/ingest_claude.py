@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import classify as C
@@ -17,6 +19,169 @@ SOURCE = "claude_jsonl"
 FILE_TOOLS_READ = {"Read", "NotebookRead"}
 FILE_TOOLS_WRITE = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
+_DESKTOP_SESSION_DIRS = ("claude-code-sessions", "local-agent-mode-sessions")
+_DESKTOP_ARCHIVE_CACHE: dict[tuple[str, ...], tuple[tuple, dict[str, tuple[bool, str | None]]]] = {}
+
+
+def _iso_ms(value) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(value / 1000.0, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def desktop_roots() -> list[Path]:
+    """Candidate Claude Desktop user-data roots across platforms (read-only; only session metadata folders are scanned)."""
+    cands: list[Path] = []
+    if os.name == "nt":
+        local = os.environ.get("LOCALAPPDATA")
+        roaming = os.environ.get("APPDATA")
+        if local:
+            claude_data = Path(local) / "Claude-Data"
+            if claude_data.is_dir():
+                try:
+                    cands.extend(sorted(p for p in claude_data.iterdir() if p.is_dir()))
+                except OSError:
+                    pass
+            pkgs = Path(local) / "Packages"
+            if pkgs.is_dir():
+                try:
+                    for pkg in sorted(pkgs.iterdir()):
+                        if pkg.is_dir() and pkg.name.startswith("Claude_"):
+                            cands.append(pkg / "LocalCache" / "Roaming" / "Claude")
+                except OSError:
+                    pass
+        if roaming:
+            cands.append(Path(roaming) / "Claude")
+    elif sys.platform == "darwin":
+        cands.append(Path.home() / "Library" / "Application Support" / "Claude")
+    else:
+        xdg = os.environ.get("XDG_CONFIG_HOME")
+        cands.append((Path(xdg) if xdg else Path.home() / ".config") / "Claude")
+    out: list[Path] = []
+    seen: set[str] = set()
+    for p in cands:
+        key = os.path.normcase(str(p))
+        if key not in seen and p.is_dir():
+            seen.add(key)
+            out.append(p)
+    return out
+
+
+def _iter_desktop_account_dirs(roots: list[Path]) -> list[Path]:
+    """Return `<root>/<session_dir>/<org_id>/<account_id>` directories (strictly depth 2; never scans skills or storage)."""
+    out: list[Path] = []
+    for root in roots:
+        for sub in _DESKTOP_SESSION_DIRS:
+            base = root / sub
+            if not base.is_dir():
+                continue
+            try:
+                orgs = sorted(p for p in base.iterdir() if p.is_dir() and p.name != "skills-plugin")
+            except OSError:
+                continue
+            for org in orgs:
+                try:
+                    accounts = sorted(p for p in org.iterdir() if p.is_dir())
+                except OSError:
+                    continue
+                out.extend(accounts)
+    return out
+
+
+def _desktop_archive_map() -> dict[str, tuple[bool, str | None]]:
+    """Map Claude CLI sessionId -> (is_archived, archived_at_iso) from Claude Desktop metadata."""
+    roots = desktop_roots()
+    if not roots:
+        return {}
+    roots_key = tuple(str(r) for r in roots)
+    account_dirs = _iter_desktop_account_dirs(roots)
+    files: list[tuple[Path, list[Path]]] = []
+    sig_parts: list[tuple[str, int, int]] = []
+    for acc in account_dirs:
+        acc_files: list[Path] = []
+        try:
+            entries = sorted(acc.iterdir())
+        except OSError:
+            continue
+        for p in entries:
+            if not p.is_file():
+                continue
+            if p.name != "archived-sessions.idx" and (not p.name.endswith(".json") or p.name == "scheduled-tasks.json"):
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            acc_files.append(p)
+            sig_parts.append((str(p), st.st_mtime_ns, st.st_size))
+        if acc_files:
+            files.append((acc, acc_files))
+    sig = tuple(sig_parts)
+    cached = _DESKTOP_ARCHIVE_CACHE.get(roots_key)
+    if cached and cached[0] == sig:
+        return cached[1]
+
+    ranked: dict[str, tuple[float, bool, str | None]] = {}
+    for acc, acc_files in files:
+        idx_archived: set[str] = set()
+        idx_path = acc / "archived-sessions.idx"
+        if idx_path in acc_files:
+            try:
+                idx_doc = json_object(Path(long_path(str(idx_path))).read_bytes())
+            except OSError:
+                idx_doc = None
+            if idx_doc and isinstance(idx_doc.get("archived"), list):
+                idx_archived = {s for s in idx_doc["archived"] if isinstance(s, str)}
+        for p in acc_files:
+            if p.name == "archived-sessions.idx":
+                continue
+            try:
+                doc = json_object(Path(long_path(str(p))).read_bytes())
+            except OSError:
+                continue
+            if not doc:
+                continue
+            cli_ids: list[str] = []
+            for field in ("cliSessionId", "lastAssistantCliSessionId"):
+                val = doc.get(field)
+                if isinstance(val, str) and val.strip() and val not in cli_ids:
+                    cli_ids.append(val)
+            if not cli_ids:
+                continue
+            desktop_sid = doc.get("sessionId")
+            if isinstance(doc.get("isArchived"), bool):
+                is_archived = doc["isArchived"]
+            else:
+                is_archived = isinstance(desktop_sid, str) and desktop_sid in idx_archived
+            archived_at = _iso_ms(doc.get("archiveSetAtMs")) if is_archived else None
+            rank_raw = doc.get("archiveSetAtMs") or doc.get("lastActivityAt") or doc.get("createdAt") or 0
+            rank = float(rank_raw) if isinstance(rank_raw, (int, float)) and not isinstance(rank_raw, bool) else 0.0
+            for cid in cli_ids:
+                prev = ranked.get(cid)
+                if prev is None or rank >= prev[0]:
+                    ranked[cid] = (rank, is_archived, archived_at)
+
+    out = {cid: (arch, ts) for cid, (_rank, arch, ts) in ranked.items()}
+    _DESKTOP_ARCHIVE_CACHE[roots_key] = (sig, out)
+    return out
+
+
+def refresh_archived(store: Store) -> int:
+    """Sync observed Claude Desktop archived state onto existing Claude main sessions."""
+    archive_map = _desktop_archive_map()
+    if not archive_map:
+        return 0
+    changed = 0
+    for r in store.con.execute(
+        "SELECT session_key, native_id FROM sessions WHERE provider = 'claude' AND agent_kind = 'main'"
+    ).fetchall():
+        state = archive_map.get(r["native_id"])
+        if state is not None and store.set_archived(r["session_key"], state[0], state[1], "observed"):
+            changed += 1
+    return changed
 
 
 def discover() -> list[tuple[str, str]]:
@@ -342,4 +507,5 @@ def ingest_file(store: Store, profile: str, path: str) -> int:
                                detail={"trigger": md.get("trigger"), "pre_tokens": md.get("preTokens"),
                                        "post_tokens": md.get("postTokens"), "duration_ms": md.get("durationMs")}):
                 count += 1
+    # Claude Desktop's archive flag is read by refresh_archived (end of import, then every few seconds), not per file.
     return count

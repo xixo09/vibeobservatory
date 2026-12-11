@@ -12,6 +12,7 @@ from .db import init_db
 from .store import Store
 
 log = logging.getLogger("observatory.collector")
+ARCHIVE_POLL_SECONDS = 10.0
 
 
 class Collector:
@@ -28,6 +29,7 @@ class Collector:
         self._last_discover = 0.0
         self._last_t3 = 0.0
         self._last_cold = 0.0
+        self._last_archived = 0.0
         self.last_cycle_mono: float | None = None
 
     # ------------------------------------------------------------------
@@ -90,6 +92,16 @@ class Collector:
             self.status["errors"] += 1
             log.exception("local session registry failed")
 
+    def refresh_archived(self) -> None:
+        """Archived state set in each app. It walks every Codex rollout, so the live loop runs it every 10 s, not each cycle."""
+        self._last_archived = time.monotonic()
+        for name, module in (("claude", ingest_claude), ("codex", ingest_codex), ("gemini", ingest_gemini)):
+            try:
+                module.refresh_archived(self.store)
+            except Exception:
+                self.status["errors"] += 1
+                log.exception("%s archive refresh failed", name)
+
     def _mark_running_t3_hot(self, now: float) -> None:
         """Keep transcripts of currently running T3 threads hot so resumed cold sessions stream immediately."""
         for (path,) in self.con.execute(
@@ -112,6 +124,8 @@ class Collector:
             self.discover()
             now = time.monotonic()
         self.refresh_local()
+        if now - self._last_archived >= ARCHIVE_POLL_SECONDS:
+            self.refresh_archived()
         cold_sweep = (now - self._last_cold) >= CONFIG.cold_poll_seconds
         if cold_sweep:
             targets = self._files
@@ -156,6 +170,7 @@ class Collector:
                 if touched:
                     self.store.refresh_stats(touched)
                 self.con.commit()
+        self.refresh_archived()
         touched = self.store.pop_touched()
         if touched:
             self.store.refresh_stats(touched)

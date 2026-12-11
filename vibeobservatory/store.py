@@ -36,6 +36,89 @@ class Store:
                f"ON CONFLICT(session_key) DO UPDATE SET {', '.join(sets)}")
         self.con.execute(sql, vals)
         self.touched_sessions.add(key)
+        if "parent_session_key" in fields:
+            self._sync_subagent_archived(key, fields["parent_session_key"])
+
+    def _root_session_key(self, key: str) -> str:
+        cur = key
+        seen = {cur}
+        for _ in range(8):
+            row = self.con.execute(
+                "SELECT parent_session_key FROM sessions WHERE session_key = ?", (cur,)
+            ).fetchone()
+            parent = row["parent_session_key"] if row else None
+            if not parent or parent in seen:
+                break
+            seen.add(parent)
+            cur = parent
+        return cur
+
+    def _descendant_keys(self, key: str) -> list[str]:
+        out: list[str] = []
+        queue = [key]
+        seen = {key}
+        while queue:
+            parent = queue.pop(0)
+            for (child,) in self.con.execute(
+                "SELECT session_key FROM sessions WHERE parent_session_key = ?", (parent,)
+            ):
+                if child not in seen:
+                    seen.add(child)
+                    out.append(child)
+                    queue.append(child)
+        return out
+
+    def _sync_subagent_archived(self, key: str, parent_key: str) -> None:
+        root = self._root_session_key(parent_key)
+        row = self.con.execute(
+            "SELECT archived, archived_at, archived_evidence FROM sessions WHERE session_key = ?", (root,)
+        ).fetchone()
+        if row is None:
+            return
+        cur = self.con.execute(
+            "SELECT archived, archived_at, archived_evidence FROM sessions WHERE session_key = ?", (key,)
+        ).fetchone()
+        if cur is None:
+            return
+        target = (int(row["archived"] or 0), row["archived_at"], row["archived_evidence"])
+        if (int(cur["archived"] or 0), cur["archived_at"], cur["archived_evidence"]) != target:
+            self.con.execute(
+                "UPDATE sessions SET archived = ?, archived_at = ?, archived_evidence = ? WHERE session_key = ?",
+                (*target, key),
+            )
+            self.touched_sessions.add(key)
+
+    def set_archived(
+        self,
+        key: str,
+        archived: bool,
+        archived_at: str | None = None,
+        evidence: str = "observed",
+    ) -> bool:
+        """Set observed archived state on a main session and propagate it to its subagents."""
+        row = self.con.execute(
+            "SELECT agent_kind, archived, archived_at, archived_evidence FROM sessions WHERE session_key = ?",
+            (key,),
+        ).fetchone()
+        if row is None or row["agent_kind"] == "subagent":
+            return False
+        target = (1, archived_at, evidence) if archived else (0, None, None)
+        changed = False
+        for target_key in [key, *self._descendant_keys(key)]:
+            cur = row if target_key == key else self.con.execute(
+                "SELECT archived, archived_at, archived_evidence FROM sessions WHERE session_key = ?",
+                (target_key,),
+            ).fetchone()
+            if cur is None:
+                continue
+            if (int(cur["archived"] or 0), cur["archived_at"], cur["archived_evidence"]) != target:
+                self.con.execute(
+                    "UPDATE sessions SET archived = ?, archived_at = ?, archived_evidence = ? WHERE session_key = ?",
+                    (*target, target_key),
+                )
+                self.touched_sessions.add(target_key)
+                changed = True
+        return changed
 
     # ---- events ---------------------------------------------------------
     def add_event(self, session_key: str, ts: str, kind: str, category: str, source: str, source_ref: str,
