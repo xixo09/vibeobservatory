@@ -347,10 +347,10 @@ def _local_project(session: dict) -> None:
     """Derived project plus the strongest workspace evidence; never invent a T3 thread."""
     base = session.get("project_label") or paths.basename(session.get("cwd") or "") or "—"
     context = next((c for c in session["orchestrators"] if c.get("worktree") or c.get("workspace") or c.get("label")), None)
-    scratch = paths.is_app_scratch(session.get("cwd"))
-    if scratch:  # a desktop chat with no project: all of them share the «no project» group
+    if paths.is_app_scratch(session.get("cwd")):  # a desktop chat started without a project
         base = "—"
-    identity = ["—"] if scratch else [paths.canonical(session.get("cwd") or "") or session.get("project_label") or ""]
+    # Every session with no project (no folder, or a desktop app's made-up one) shares one «no project» group.
+    identity = [""] if base == "—" else [paths.canonical(session.get("cwd") or "") or session.get("project_label") or ""]
     title = base
     if context:
         place = context.get("worktree") or context.get("workspace")
