@@ -48,7 +48,7 @@ vibeobservatory serve
 
 Each [release](https://github.com/xixo09/vibeobservatory/releases) also attaches the same wheel, which installs the same way from its file path. On Windows, follow [Windows setup](#windows-setup). To run from source, see [Development](#development).
 
-Open <http://127.0.0.1:8765>. On first start, setup lists discovered agent homes and lets you configure vault folders and the visibility of the password-manager audit. You can change these options later under **Settings**, along with folder scopes and the interface language (English or Spanish).
+Open <http://127.0.0.1:8765>. On first start, setup lists discovered agent homes and lets you configure vault folders and the visibility of the password-manager audit. You can change these options later under **Settings**, along with the interface language (English or Spanish). Folder scopes (for example, opaque labels for client names) are set only in `config.json`; see [configuration](docs/configuration.md).
 
 **Alerts**, in the header, tells you when an agent finishes, fails or waits for you, with a system notification, a sound of your choice or both. It works while the page is open and is set per browser.
 

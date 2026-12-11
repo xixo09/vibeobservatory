@@ -3,11 +3,11 @@ import type { CSSProperties } from 'react'
 import { api, apiUrl } from '../api'
 import { providerColor } from '../categories'
 import { rateParts } from '../currency'
-import { fmtDecimal, t, tn, useLang } from '../i18n'
+import { fmtDecimal, t, useLang } from '../i18n'
 import { Icon } from '../icons'
 import { BrandMark } from './Brand'
 import { go } from '../route'
-import type { OrchestratorSettings, SettingsAgent, SettingsFx, SettingsScope, SettingsUpdate, SettingsView as View } from '../types'
+import type { OrchestratorSettings, SettingsAgent, SettingsFx, SettingsUpdate, SettingsView as View } from '../types'
 import { Panel } from './FleetView'
 import { LangSwitch } from './LangSwitch'
 import { ThemeSwitch } from './ThemeSwitch'
@@ -25,7 +25,6 @@ interface Draft {
   orchestrators: OrchestratorSettings
   vault_roots: string[]
   secrets_visible: boolean
-  scopes: SettingsScope[]
   /** Manual USD-per-EUR rate as typed ('' = the built-in one) and the opt-in daily ECB update. */
   fx_rate: string
   fx_auto: boolean
@@ -45,15 +44,12 @@ const draftOf = (v: View): Draft => ({
   quota_command_claude: v.quota_command_claude,
   quota_command_interval_minutes: v.quota_command_interval_minutes,
   agents: v.agents.map((a) => ({ ...a })), vault_roots: [...v.vault_roots], secrets_visible: v.secrets_visible,
-  scopes: (v.scopes ?? []).map((s) => ({ ...s })),
   orchestrators: { ...v.orchestrators, enabled: [...v.orchestrators.enabled] },
   fx_rate: rateInput(v.fx?.manual), fx_auto: !!v.fx?.auto_update,
 })
 
-/** Same rules as the server (absolute path: drive, UNC or POSIX; kind slug). */
+/** Same rule as the server: absolute path (drive, UNC or POSIX). */
 const ABS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/
-const KIND_RX = /^[a-z][a-z0-9_-]{0,31}$/
-const KIND_PRESETS = ['client', 'private']
 const agentKey = (a: SettingsAgent): string => `${a.id}\0${a.home}`
 
 /** Only what changed, so untouched agents are never pinned into config.json. */
@@ -75,7 +71,6 @@ function diff(v: View, d: Draft): SettingsUpdate {
   if (changed.length) out.agents = changed.map(({ id, driver, home, label, enabled }) => ({ id, driver, home, label, enabled }))
   if (JSON.stringify(v.vault_roots) !== JSON.stringify(d.vault_roots)) out.vault_roots = d.vault_roots
   if (v.secrets_visible !== d.secrets_visible) out.secrets_visible = d.secrets_visible
-  if (JSON.stringify(v.scopes ?? []) !== JSON.stringify(d.scopes)) out.scopes = d.scopes
   if (v.fx) {
     const fx: NonNullable<SettingsUpdate['fx']> = {}
     if (d.fx_auto !== v.fx.auto_update) fx.auto_update = d.fx_auto
@@ -249,73 +244,6 @@ function VaultEditor({ draft, setDraft, hints }: { draft: Draft; setDraft: (d: D
   )
 }
 
-const kindLabel = (kind: string) => (kind === 'client' ? t('scope.client') : kind === 'private' ? t('scope.private') : kind)
-
-function ScopesEditor({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) => void }) {
-  const [root, setRoot] = useState('')
-  const [kind, setKind] = useState('client')
-  const update = (i: number, patch: Partial<SettingsScope>) =>
-    setDraft({ ...draft, scopes: draft.scopes.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
-  const r = root.trim()
-  const k = kind.trim().toLowerCase()
-  const dup = draft.scopes.some((s) => s.root.toLowerCase().replace(/[\\/]+$/, '') === r.toLowerCase().replace(/[\\/]+$/, ''))
-  const problem = !r ? '' : !ABS_PATH.test(r) ? t('scope.needAbs') : dup ? t('scope.duplicate') : !KIND_RX.test(k) ? t('scope.badKind') : ''
-  const add = () => {
-    if (!r || problem) return
-    setDraft({ ...draft, scopes: [...draft.scopes, { root: r, kind: k, label_mode: 'clear', name: '' }] })
-    setRoot('')
-  }
-  return (
-    <div className="scopes">
-      {draft.scopes.length === 0 && <p className="muted small">{t('scope.none')}</p>}
-      {draft.scopes.length > 0 && (
-        <div className="scope-list" role="table" aria-label={t('scope.title')}>
-          <div className="scope-row head" role="row">
-            <span role="columnheader">{t('scope.root')}</span>
-            <span role="columnheader">{t('scope.kind')}</span>
-            <span role="columnheader">{t('scope.name')}</span>
-            <span role="columnheader">{t('scope.labels')}</span>
-            <span />
-          </div>
-          {draft.scopes.map((s, i) => (
-            <div className="scope-row" role="row" key={s.root}>
-              <span className="mono scope-root" title={s.root}><Icon name="folder" size={13} /> {s.root}</span>
-              <input value={s.kind} list="scope-kinds" maxLength={32} aria-label={t('scope.kindOf', { path: s.root })}
-                className={KIND_RX.test(s.kind) ? '' : 'invalid'}
-                onChange={(e) => update(i, { kind: e.target.value.toLowerCase() })} />
-              <input value={s.name} maxLength={60} placeholder={t('scope.namePlaceholder')} aria-label={t('scope.nameOf', { path: s.root })}
-                onChange={(e) => update(i, { name: e.target.value })} />
-              <select value={s.label_mode} aria-label={t('scope.labelsOf', { path: s.root })}
-                onChange={(e) => update(i, { label_mode: e.target.value as SettingsScope['label_mode'] })}>
-                <option value="clear">{t('scope.clear')}</option>
-                <option value="label">{t('scope.label')}</option>
-              </select>
-              <button className="icon-btn" onClick={() => setDraft({ ...draft, scopes: draft.scopes.filter((_, j) => j !== i) })}
-                aria-label={t('set.remove', { path: s.root })}><Icon name="x" size={13} /></button>
-            </div>
-          ))}
-        </div>
-      )}
-      <datalist id="scope-kinds">{KIND_PRESETS.map((p) => <option key={p} value={p}>{kindLabel(p)}</option>)}</datalist>
-      <form className="vadd" onSubmit={(e) => { e.preventDefault(); add() }}>
-        <input value={root} onChange={(e) => setRoot(e.target.value)} placeholder={t('scope.rootPlaceholder')} aria-label={t('scope.root')} />
-        <select value={KIND_PRESETS.includes(kind) ? kind : '_custom'} aria-label={t('scope.kind')}
-          onChange={(e) => setKind(e.target.value === '_custom' ? '' : e.target.value)}>
-          {KIND_PRESETS.map((p) => <option key={p} value={p}>{kindLabel(p)}</option>)}
-          <option value="_custom">{t('scope.custom')}</option>
-        </select>
-        {!KIND_PRESETS.includes(kind) && (
-          <input className="scope-kind" value={kind} maxLength={32} placeholder={t('scope.customPlaceholder')} aria-label={t('scope.kind')}
-            onChange={(e) => setKind(e.target.value.toLowerCase())} />
-        )}
-        <button className="pill-btn" type="submit" disabled={!r || !!problem}><Icon name="plus" size={12} /> {t('scope.add')}</button>
-      </form>
-      {problem && <p className="small warn-text">{problem}</p>}
-      <p className="muted small">{t('scope.help')}</p>
-    </div>
-  )
-}
-
 function SecretsToggle({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) => void }) {
   return (
     <div className="secrets">
@@ -378,7 +306,7 @@ export function SettingsPage() {
         <h1>{t('nav.settings')}</h1>
         <div className="set-actions">
           <a className="link" href="#/setup">{t('set.repeatWizard')}</a>
-          <button className="pill-btn primary" disabled={!st.dirty || st.saving || draft.scopes.some((s) => !KIND_RX.test(s.kind)) || (!!draft.fx_rate.trim() && parseRate(draft.fx_rate) == null)}
+          <button className="pill-btn primary" disabled={!st.dirty || st.saving || (!!draft.fx_rate.trim() && parseRate(draft.fx_rate) == null)}
             onClick={async () => { if (await st.save()) setSaved(true) }}>
             <Icon name="check" size={13} /> {st.saving ? t('set.saving') : t('set.save')}
           </button>
@@ -397,9 +325,6 @@ export function SettingsPage() {
         <Panel title={t('set.vault')}><VaultEditor draft={draft} setDraft={set} hints={st.view.vault_hints} /></Panel>
         <Panel title={t('set.secretsAudit')}><SecretsToggle draft={draft} setDraft={set} /></Panel>
       </div>
-      <Panel title={t('scope.title')} right={<span className="muted small">{tn('scope.count', draft.scopes.length)}</span>}>
-        <ScopesEditor draft={draft} setDraft={set} />
-      </Panel>
       {st.view.fx && <Panel title={t('fx.title')}><FxEditor draft={draft} setDraft={set} fx={st.view.fx} /></Panel>}
       <div className="grid-2">
         <Panel title={t('lang.label')} right={<LangSwitch />}><p className="muted small">{t('lang.help')}</p></Panel>
