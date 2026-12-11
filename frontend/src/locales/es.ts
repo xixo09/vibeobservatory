@@ -677,6 +677,7 @@ export const es: Record<keyof typeof en, string> = {
   'quota.revokeConsent': 'Revocar consentimiento',
   'quota.unsafeCommand': 'Consulta de Claude desactivada: la CLI no confirmó una orden local de coste cero. Actualiza la CLI y en Ajustes revoca y vuelve a aceptar la consulta de consumos para reactivar esta fuente.',
   'quota.cliUnavailable': 'Consulta de uso no ejecutada: no se encontró el comando como ejecutable nativo en el PATH ni en ~/.local/bin (no se lanza un envoltorio claude.cmd o agy.cmd). Instala la CLI nativa.',
+  'quota.unrecognized': 'La consulta de uso se ejecutó, pero su respuesta no tiene un formato reconocido (puede que la CLI haya cambiado). Se conserva la última lectura.',
   'quota.commandFailed': 'La consulta de uso ha fallado. Se conserva la última lectura y se podrá reintentar tras el intervalo configurado.',
   'quota.none': 'Sin dato de cuota',
   'quota.empty': 'Todavía no hay lecturas de cuota. Aparecen al usar una cuenta o al activar las consultas CLI en',
