@@ -19,6 +19,7 @@
 ### Removed
 
 - The "possible loop" warning. It fired on any four calls in a row to the same tool, so batch work such as reading one message after another raised it constantly.
+- The Scopes panel in Settings. Folder scopes, including opaque labels for client names, are still read from `config.json`.
 
 ## [0.1.1]
 

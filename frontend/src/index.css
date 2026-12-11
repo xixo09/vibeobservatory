@@ -823,24 +823,9 @@ body { background: var(--bg); }
 .vhints .pill-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; }
 .vadd { display: flex; gap: 8px; }
 .vadd input { flex: 1; min-width: 0; font-size: 12.5px; }
-.vadd select, .vadd .scope-kind { flex: none; width: 130px; font-size: 12.5px; }
-.scopes { display: flex; flex-direction: column; gap: 10px; }
-.scope-list { display: flex; flex-direction: column; gap: 6px; }
-.scope-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 120px 170px 150px 28px; gap: 8px; align-items: center;
-  padding: 5px 6px 5px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--glass);
-}
-.scope-row.head { background: none; border-color: transparent; padding-top: 0; padding-bottom: 0; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.scope-row input, .scope-row select { font-size: 12.5px; min-width: 0; }
-.scope-root { display: flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
-.scope-root svg { flex: none; color: var(--muted); }
+.vadd select { flex: none; width: 130px; font-size: 12.5px; }
 input.invalid { border-color: var(--error-a60); }
 .warn-text { margin: 0; color: var(--data-error-text); }
-@media (max-width: 760px) {
-  .scope-row { grid-template-columns: minmax(0, 1fr) 28px; }
-  .scope-row.head { display: none; }
-  .scope-row > input, .scope-row > select { grid-column: 1; }
-}
 .secrets { display: flex; flex-direction: column; gap: 10px; }
 .switch.big { align-items: flex-start; font-size: 13px; }
 .switch.big .track { margin-top: 2px; flex: none; }
