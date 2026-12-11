@@ -428,12 +428,16 @@ def ingest_file(store: Store, path: str) -> int:
                     store.con.execute("UPDATE events SET result_chars = ?, is_error = ? WHERE source_ref = ?",
                                       (_len(it.get("result")), 1 if it.get("error") else 0, iref))
             elif itype == "Extension" and str(it.get("kind") or "").startswith("web"):
-                q = it.get("query")
-                if not q and isinstance(it.get("action"), dict):
-                    q = it["action"].get("query") or it["action"].get("url")
-                if store.add_event(key, ts, "web_search", "internet", SOURCE, iref, tool=it.get("kind"),
-                                   target=C.truncate(C.redact_text(str(q or ""))),
-                                   detail={"results": len(it.get("results") or [])}):
+                action = it.get("action") if isinstance(it.get("action"), dict) else {}
+                # open_page and find_in_page read a page: a fetch of its URL, not a search.
+                atype = str(action.get("type") or "").replace("_", "").lower()  # openPage / open_page
+                url = action.get("url") if atype in ("openpage", "findinpage") else None
+                q = url or it.get("query") or action.get("query") or action.get("url")
+                detail = {"results": len(it.get("results") or [])}
+                if atype == "findinpage" and action.get("pattern"):
+                    detail["pattern"] = C.truncate(C.redact_text(str(action["pattern"])))
+                if store.add_event(key, ts, "web_fetch" if url else "web_search", "internet", SOURCE, iref,
+                                   tool=it.get("kind"), target=C.truncate(C.redact_text(str(q or ""))), detail=detail):
                     count += 1
             elif itype == "FileChange":
                 changes = it.get("changes")

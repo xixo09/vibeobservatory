@@ -302,5 +302,31 @@ class TestGeminiIngester(unittest.TestCase):
             con.close()
 
 
+def test_codex_open_and_find_in_page_are_fetches(tmp_path: Path) -> None:
+    con = init_db(tmp_path / "obs.sqlite")
+    store = Store(con)
+    tid = "33333333-3333-3333-3333-333333333333"
+    rollout = tmp_path / "sessions" / f"rollout-2026-12-11-{tid}.jsonl"
+
+    def web(n: int, query: str, action: dict) -> dict:
+        return {"type": "event_msg", "timestamp": f"2026-12-11T10:00:0{n}.000Z", "ordinal": n,
+                "payload": {"type": "item_completed", "item": {"id": f"w{n}", "type": "Extension", "kind": "web.search",
+                                                               "query": query, "action": action,
+                                                               "results": [{"domain": "example.com"}]}}}
+    _write_jsonl(rollout, [
+        {"type": "session_meta", "timestamp": "2026-12-11T10:00:00.000Z", "ordinal": 0, "payload": {"cwd": r"C:\work\Demo"}},
+        web(1, "codex windows", {"type": "search", "query": "codex windows"}),
+        web(2, "https://example.com/docs", {"type": "openPage", "url": "https://example.com/docs"}),
+        web(3, "'Restricted' in https://example.com/policy",
+            {"type": "findInPage", "url": "https://example.com/policy", "pattern": "Restricted"}),
+    ])
+    ingest_codex.ingest_file(store, str(rollout))
+    rows = [tuple(r) for r in con.execute("SELECT kind, target, detail FROM events WHERE kind LIKE 'web%' ORDER BY ts")]
+    assert rows == [("web_search", "codex windows", '{"results": 1}'),
+                    ("web_fetch", "https://example.com/docs", '{"results": 1}'),
+                    ("web_fetch", "https://example.com/policy", '{"results": 1, "pattern": "Restricted"}')]
+    con.close()
+
+
 if __name__ == "__main__":
     unittest.main()

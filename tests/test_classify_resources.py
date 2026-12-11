@@ -17,6 +17,11 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(C.command_paths(r"Get-Item 'C:\work\app.py'; cat /c/work/test.py"),
                          [r"C:\work\app.py", r"c:\work/test.py"])
 
+    def test_quoted_paths_keep_their_closing_parenthesis(self) -> None:
+        # 'C:\Program Files (x86)' was cut to '...(x86', which also slipped past the system-folder filter.
+        cmd = r'Get-ChildItem -Path "C:\work\demo","C:\Program Files (x86)","C:\tools (old)" -Filter git.exe'
+        self.assertEqual(R._command_paths(cmd), [r"C:\work\demo", r"C:\tools (old)"])
+
     def test_norm_variants(self) -> None:
         self.assertEqual(C.norm(r"\\?\C:\work\test.py"), r"C:\work\test.py")
         self.assertEqual(C.norm("/c/Users/dev/file.txt"), r"c:\Users\dev\file.txt")
