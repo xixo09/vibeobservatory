@@ -1,11 +1,13 @@
 """SQLite schema and helpers for the Observatory store."""
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
 from . import paths
 from .sqlite_reader import sqlite_uri
+from .tail import long_path
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -335,13 +337,22 @@ def init_db(path: Path) -> sqlite3.Connection:
     con.executemany("UPDATE sessions SET project_label = '—' WHERE session_key = ?", scratch)
     # Codex subagents read before the parent's copied history was skipped: marked 'main' and holding the
     # parent's events and usage. Clear them and their read position so they are imported again.
-    stale = con.execute("SELECT session_key, source_file FROM sessions WHERE provider = 'codex'"
+    # The rollout may have moved since (archived_sessions/, .zst): its read positions are found by thread id.
+    # A subagent whose rollout is no longer on disk keeps what it has; only its kind is corrected.
+    stale = con.execute("SELECT session_key, native_id FROM sessions WHERE provider = 'codex'"
                         " AND agent_kind = 'main' AND parent_session_key IS NOT NULL").fetchall()
-    keys = [(r[0],) for r in stale]
-    for sql in ("DELETE FROM events WHERE session_key = ?", "DELETE FROM usage WHERE session_key = ?",
-                "UPDATE sessions SET agent_kind = 'subagent' WHERE session_key = ?"):
-        con.executemany(sql, keys)
-    con.executemany("DELETE FROM ingest_state WHERE file_path = ?", [(r[1],) for r in stale if r[1]])
+    con.executemany("UPDATE sessions SET agent_kind = 'subagent' WHERE session_key = ?", [(r[0],) for r in stale])
+    for key, native in stale:
+        files = [r[0] for r in con.execute("SELECT file_path FROM ingest_state WHERE instr(file_path, ?) > 0",
+                                           (native,))] if native else []
+        if not any(os.path.exists(long_path(f)) for f in files):
+            continue
+        con.execute("DELETE FROM events WHERE session_key = ?", (key,))
+        con.execute("DELETE FROM usage WHERE session_key = ?", (key,))
+        # Times, model and title may have come from the parent's copied lines: read again from the child's own.
+        con.execute("UPDATE sessions SET started_at = NULL, last_at = NULL, model = NULL, title = NULL"
+                    " WHERE session_key = ?", (key,))
+        con.executemany("DELETE FROM ingest_state WHERE file_path = ?", [(f,) for f in files])
     # Full rebuild on startup guarantees zero drift after crashes or backfill commands.
     backfill_session_stats(con, full=True)
     con.commit()

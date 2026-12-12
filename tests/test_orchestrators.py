@@ -442,6 +442,26 @@ def test_orca_title_only_fills_sessions_without_one(setup):
     assert titles == {"codex": "Chat codex", "claude": "Own title"}
 
 
+def test_orca_title_is_not_shown_for_excluded_paths_or_labelled_clients(setup, monkeypatch):
+    cfg, con = setup
+    monkeypatch.setattr(CONFIG, "scopes", [Scope(root="/clients", kind="client", label_mode="label")])
+    monkeypatch.setattr(CONFIG, "exclude_markers", ["HiddenProject"])
+    rows = []
+    for sid, tree in (("hidden", "/work/HiddenProject"), ("client", "/clients/ExampleClient/repo"), ("plain", "/work/demo")):
+        rows.append((f"orca-{sid}", json.dumps({"provider": "codex", "conversationName": f"Chat {sid}",
+            "location": {"workspaceId": f"repo::{tree}"}, "createdAt": EPOCH * 1000,
+            "providerHandleChain": [{"kind": "created", "handle": {"threadId": sid}}]})))
+    db(cfg.orca_dir / "agent-session-domain.db", "CREATE TABLE agent_session_records(session_id TEXT,record_json TEXT)",
+       "INSERT INTO agent_session_records VALUES (?,?)", rows)
+    session(con, "hidden", "codex", cwd="/home/user")  # a terminal that started in home: the worktree still counts
+    session(con, "client", "codex", cwd="/clients/ExampleClient/repo")
+    session(con, "plain", "codex", cwd="/work/demo")
+    con.execute("UPDATE sessions SET scope='client' WHERE native_id='client'")
+    ingest_orca.refresh(con)
+    titles = dict(con.execute("SELECT native_id,title FROM sessions"))
+    assert titles == {"hidden": None, "client": None, "plain": "Chat plain"}
+
+
 @pytest.mark.parametrize("label,expected", [("demo", "demo · Herdr"), ("Demo", "demo · Herdr"),
                                             ("other", "demo · Herdr · other")])
 def test_local_project_does_not_repeat_a_workspace_named_like_its_folder(label, expected):

@@ -62,7 +62,7 @@ def read(cfg) -> tuple[list[dict], list[dict], list[str]]:
         if entry := H.link(r["provider"], sid, cid, "agent_session_records", r["relation"]):
             # Orca's chat title, used only for sessions that have none of their own.
             if isinstance(r["name"], str) and (name := (H.text(r["name"].strip()) or "")[:200]):
-                entry["title"] = name
+                entry["title"], entry["title_path"] = name, worktree or workspace
             links.append(entry)
     identities = {r["orca_session_id"]: r for r in rows(root / "agent-hooks" / "agent-identities.db", IDENTITIES_SQL)}
     known = {c["context_id"] for c in contexts}
@@ -110,15 +110,25 @@ def homes(cfg) -> list[dict]:
 
 
 def refresh(con: sqlite3.Connection) -> dict:
+    from . import classify as C  # imported here: classify needs config, and config imports this module
     from .config import CONFIG
     if not H.enabled(CONFIG, "orca"):
         return {"status": "disabled"}
     contexts, links, degraded = read(CONFIG)
     result = H.persist(con, "orca", contexts, links)
-    titled = [(x["title"], x["provider"], x["native_id"]) for x in links if x.get("title")]
+    titled = []
+    for x in links:
+        if not x.get("title"):
+            continue
+        # Same rule as the providers' own titles: none for excluded paths or clients shown only by label.
+        for key, cwd, scope in con.execute("SELECT session_key, cwd, scope FROM sessions WHERE provider=? AND native_id=?"
+                                           " AND agent_kind='main' AND COALESCE(title,'')=''", (x["provider"], x["native_id"])):
+            if (cwd == "<excluded>" or C.is_excluded(cwd, x.get("title_path"), x["title"])
+                    or (scope == "client" and C.labels_clients(cwd))):
+                continue
+            titled.append((C.truncate(C.redact_text(x["title"]), 160), key))
     if titled:
-        con.executemany("UPDATE sessions SET title=? WHERE provider=? AND native_id=? AND agent_kind='main'"
-                        " AND COALESCE(title,'')=''", titled)
+        con.executemany("UPDATE sessions SET title=? WHERE session_key=?", titled)
         con.commit()
     return {**result, "degraded": degraded}
 
