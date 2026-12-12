@@ -25,6 +25,7 @@
 
 ### Fixed
 
+- Codex subagents (multi-agent v2) are recognised as subagents of their parent and no longer repeat the parent's history copied at the top of their rollout; those read before this fix are reimported.
 - Narrow windows: the phone-width «Projects» list opens with its threads instead of an empty strip, and between 760 and 1000 px the sidebar logo fits and the four fleet figures wrap into two rows.
 - Claude `/usage` output with progress segments (`· 24m of 5h ·`, `· day 7 of 7 ·`) is parsed; an unrecognized format shows its own warning instead of "command failed".
 - Quota commands find Claude Code's native `claude.exe` in `~/.local/bin` when its installer did not add it to `PATH`.

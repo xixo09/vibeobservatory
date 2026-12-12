@@ -328,6 +328,51 @@ def test_codex_open_and_find_in_page_are_fetches(tmp_path: Path) -> None:
     con.close()
 
 
+def test_codex_subagent_skips_its_parents_copied_history(tmp_path: Path) -> None:
+    """Multi-agent v2: the child's rollout opens with a copy of the parent's history, parent meta included."""
+    con = init_db(tmp_path / "obs.sqlite")
+    store = Store(con)
+    parent, child = "44444444-4444-4444-4444-444444444444", "55555555-5555-5555-5555-555555555555"
+    rollout = tmp_path / "sessions" / f"rollout-2026-12-12-{child}.jsonl"
+
+    def web(n: int, query: str) -> dict:
+        return {"type": "event_msg", "timestamp": f"2026-12-12T10:00:0{n}.000Z", "ordinal": n,
+                "payload": {"type": "item_completed", "item": {"id": f"w{n}", "type": "Extension", "kind": "web.search",
+                                                               "query": query, "action": {"type": "search", "query": query}}}}
+    _write_jsonl(rollout, [
+        {"type": "session_meta", "timestamp": "2026-12-12T10:00:00.000Z", "ordinal": 0,
+         "payload": {"id": child, "cwd": "/work/demo", "thread_source": "subagent", "agent_nickname": "Huygens",
+                     "subagent_history_start_ordinal": 3,
+                     "source": {"subagent": {"thread_spawn": {"parent_thread_id": parent, "depth": 1}}}}},
+        {"type": "session_meta", "timestamp": "2026-12-12T09:00:00.000Z", "ordinal": 1,
+         "payload": {"id": parent, "cwd": "/work/demo", "thread_source": "user", "source": "vscode"}},
+        web(2, "parent search"),
+        web(3, "child search"),
+    ])
+    ingest_codex.ingest_file(store, str(rollout))
+    s = con.execute("SELECT agent_kind, parent_session_key, agent_type FROM sessions WHERE session_key = ?",
+                    (f"codex:{child}",)).fetchone()
+    assert tuple(s) == ("subagent", f"codex:{parent}", "Huygens")
+    assert [r[0] for r in con.execute("SELECT target FROM events WHERE kind = 'web_search'")] == ["child search"]
+    con.close()
+
+
+def test_codex_subagents_read_before_the_fix_are_reimported(tmp_path: Path) -> None:
+    con = init_db(tmp_path / "obs.sqlite")
+    con.execute("INSERT INTO sessions (session_key, provider, agent_kind, parent_session_key, source_file)"
+                " VALUES ('codex:child', 'codex', 'main', 'codex:parent', '/x/rollout-child.jsonl')")
+    con.execute("INSERT INTO events (session_key, ts, kind, category, source, source_ref)"
+                " VALUES ('codex:child', '2026-12-12T10:00:00Z', 'web_search', 'internet', 'codex_jsonl', 'codex:child:2')")
+    con.execute("INSERT INTO ingest_state (file_path, offset, size, mtime) VALUES ('/x/rollout-child.jsonl', 10, 10, 0)")
+    con.commit()
+    con.close()
+    con = init_db(tmp_path / "obs.sqlite")
+    assert con.execute("SELECT agent_kind FROM sessions WHERE session_key = 'codex:child'").fetchone()[0] == "subagent"
+    assert not con.execute("SELECT 1 FROM events WHERE session_key = 'codex:child'").fetchone()
+    assert not con.execute("SELECT 1 FROM ingest_state").fetchone()
+    con.close()
+
+
 def test_web_search_sources_and_hidden_plumbing(tmp_path: Path) -> None:
     from vibeobservatory import classify as C
     from vibeobservatory import resources as R

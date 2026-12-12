@@ -295,6 +295,9 @@ def ingest_file(store: Store, path: str) -> int:
     lines = _zst_lines(con, path) if path.endswith(".zst") else new_lines(con, path)
     count = 0
     first = row is None
+    # A spawned subagent's rollout starts with a copy of its parent's history (multi-agent v2, `fork_turns`),
+    # parent's session_meta included. Those lines belong to the parent and are skipped here.
+    history_start = None
     for line_no, raw in lines:
         if first:
             store.upsert_session(key, provider="codex", profile="codex", native_id=tid, source_file=path)
@@ -308,6 +311,12 @@ def ingest_file(store: Store, path: str) -> int:
             p = {}
         elif not isinstance(p, dict):  # a payload that is not an object carries nothing we read
             continue
+        if t == "session_meta" and p.get("id") and p.get("id") != tid:
+            continue  # the parent's (or a fork source's) metadata copied into this file
+        ordinal = d.get("ordinal")
+        if (history_start is not None and isinstance(ordinal, int) and not isinstance(ordinal, bool)
+                and ordinal < history_start):
+            continue
         ts = d.get("timestamp")
         ref = f"{key}:{d.get('ordinal', 'L' + str(line_no))}"
         if ts:
@@ -315,6 +324,9 @@ def ingest_file(store: Store, path: str) -> int:
         excluded = C.is_excluded(cwd)
 
         if t == "session_meta":
+            start = p.get("subagent_history_start_ordinal")
+            if isinstance(start, int) and not isinstance(start, bool) and start > 0:
+                history_start = start
             cwd = C.norm(p.get("cwd")) or cwd
             excluded = C.is_excluded(cwd)
             scope = C.scope_for_path(cwd, "work")
