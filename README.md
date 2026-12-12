@@ -219,6 +219,7 @@ The database schema, `config.json` format and API may change before `1.0`. Used 
 - [Configuration](https://github.com/xixo09/vibeobservatory/blob/main/docs/configuration.md) covers settings and deployment on Windows, WSL and behind an HTTPS proxy.
 - [Privacy and security](https://github.com/xixo09/vibeobservatory/blob/main/docs/privacy-and-security.md) covers collected data, redaction, authentication and outbound traffic.
 - [Audit schema and API](https://github.com/xixo09/vibeobservatory/blob/main/docs/audit-schema.md) lists stored fields, queries and endpoints.
+- [Known issues](https://github.com/xixo09/vibeobservatory/blob/main/docs/known-issues.md) lists current limitations and open bugs.
 - [Changelog](https://github.com/xixo09/vibeobservatory/blob/main/CHANGELOG.md) records public releases.
 
 ## Development

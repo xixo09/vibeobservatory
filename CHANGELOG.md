@@ -24,7 +24,8 @@
 - Profile ids are kept per home in `profile_ids.json`, so installing or removing T3 Code no longer splits a profile's history.
 - Detected Claude homes that are copies of another home are skipped and listed in Settings.
 - Accepting or declining consumption queries in Settings is saved at once; other unsaved changes stay pending.
-- README and documentation describe use without T3 Code, the Orca and Herdr readers, archive detection and the new stored fields.
+- README and documentation describe use without T3 Code, the Orca and Herdr readers, archive detection and the new stored fields, with new screenshots and a [known issues](docs/known-issues.md) page.
+- The demo dataset (`scripts/demo_data.py`) declares its accounts as T3 provider instances, so quota appears as it does with T3, and uses invented home paths.
 
 ### Fixed
 
