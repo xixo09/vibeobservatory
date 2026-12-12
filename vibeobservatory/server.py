@@ -363,7 +363,8 @@ def _local_project(session: dict) -> None:
         else:
             identity += [context["orchestrator"], context["context_id"]]
             # A workspace named like its folder adds nothing: «herdr-demo · Herdr», not «herdr-demo · Herdr · herdr-demo».
-            same = not name or str(name).casefold() == str(base).casefold()
+            name = str(name or "").strip()
+            same = not name or name.casefold() == str(base).casefold()
             title = f"{base} · {harness}" if same else f"{base} · {harness} · {name}"
         session["workspace"] = {k: context.get(k) for k in ("orchestrator", "workspace", "worktree", "label", "evidence")}
     session["project"] = title

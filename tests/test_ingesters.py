@@ -357,19 +357,53 @@ def test_codex_subagent_skips_its_parents_copied_history(tmp_path: Path) -> None
     con.close()
 
 
+def test_codex_subagent_resumed_mid_copy_still_skips_the_parents_lines(tmp_path: Path) -> None:
+    """The collector may read the file while Codex is still writing the copied history."""
+    con = init_db(tmp_path / "obs.sqlite")
+    store = Store(con)
+    parent, child = "44444444-4444-4444-4444-444444444444", "55555555-5555-5555-5555-555555555555"
+    rollout = tmp_path / f"rollout-2026-12-12-{child}.jsonl"
+    meta = {"type": "session_meta", "timestamp": "2026-12-12T10:00:00.000Z", "ordinal": 0,
+            "payload": {"id": child, "cwd": "/work/demo", "subagent_history_start_ordinal": 3,
+                        "source": {"subagent": {"thread_spawn": {"parent_thread_id": parent}}}}}
+    parent_meta = {"type": "session_meta", "timestamp": "2026-12-12T09:00:00.000Z", "ordinal": 1,
+                   "payload": {"id": parent, "cwd": "/work/demo"}}
+    _write_jsonl(rollout, [meta, parent_meta])
+    ingest_codex.ingest_file(store, str(rollout))
+    with rollout.open("a", encoding="utf-8") as fh:
+        for n, query in ((2, "parent search"), (3, "child search")):
+            fh.write(json.dumps({"type": "event_msg", "timestamp": f"2026-12-12T10:00:0{n}.000Z", "ordinal": n,
+                                 "payload": {"type": "item_completed", "item": {
+                                     "id": f"w{n}", "type": "Extension", "kind": "web.search", "query": query,
+                                     "action": {"type": "search", "query": query}}}}) + "\n")
+    ingest_codex.ingest_file(store, str(rollout))
+    assert [r[0] for r in con.execute("SELECT target FROM events WHERE kind = 'web_search'")] == ["child search"]
+    con.close()
+
+
 def test_codex_subagents_read_before_the_fix_are_reimported(tmp_path: Path) -> None:
     con = init_db(tmp_path / "obs.sqlite")
-    con.execute("INSERT INTO sessions (session_key, provider, agent_kind, parent_session_key, source_file)"
-                " VALUES ('codex:child', 'codex', 'main', 'codex:parent', '/x/rollout-child.jsonl')")
-    con.execute("INSERT INTO events (session_key, ts, kind, category, source, source_ref)"
-                " VALUES ('codex:child', '2026-12-12T10:00:00Z', 'web_search', 'internet', 'codex_jsonl', 'codex:child:2')")
-    con.execute("INSERT INTO ingest_state (file_path, offset, size, mtime) VALUES ('/x/rollout-child.jsonl', 10, 10, 0)")
+    archived = tmp_path / "archived_sessions" / "rollout-2026-12-12-child-1.jsonl"  # moved since it was first read
+    archived.parent.mkdir()
+    archived.write_text("{}\n", encoding="utf-8")
+    con.execute("INSERT INTO sessions (session_key, provider, native_id, agent_kind, parent_session_key, source_file,"
+                " started_at, model) VALUES ('codex:child-1', 'codex', 'child-1', 'main', 'codex:parent',"
+                " '/x/sessions/rollout-child-1.jsonl', '2026-12-12T09:00:00Z', 'parent-model')")
+    con.execute("INSERT INTO sessions (session_key, provider, native_id, agent_kind, parent_session_key)"
+                " VALUES ('codex:child-2', 'codex', 'child-2', 'main', 'codex:parent')")  # rollout gone
+    for key in ("codex:child-1", "codex:child-2"):
+        con.execute("INSERT INTO events (session_key, ts, kind, category, source, source_ref)"
+                    " VALUES (?, '2026-12-12T10:00:00Z', 'web_search', 'internet', 'codex_jsonl', ?)", (key, key + ":2"))
+    con.execute("INSERT INTO ingest_state (file_path, offset, size, mtime) VALUES (?, 10, 10, 0)", (str(archived),))
+    con.execute("INSERT INTO ingest_state (file_path, offset, size, mtime) VALUES ('/gone/rollout-child-2.jsonl', 10, 10, 0)")
     con.commit()
     con.close()
     con = init_db(tmp_path / "obs.sqlite")
-    assert con.execute("SELECT agent_kind FROM sessions WHERE session_key = 'codex:child'").fetchone()[0] == "subagent"
-    assert not con.execute("SELECT 1 FROM events WHERE session_key = 'codex:child'").fetchone()
-    assert not con.execute("SELECT 1 FROM ingest_state").fetchone()
+    kinds = dict(con.execute("SELECT session_key, agent_kind FROM sessions"))
+    assert kinds == {"codex:child-1": "subagent", "codex:child-2": "subagent"}
+    assert [r[0] for r in con.execute("SELECT session_key FROM events")] == ["codex:child-2"]
+    assert [r[0] for r in con.execute("SELECT file_path FROM ingest_state")] == ["/gone/rollout-child-2.jsonl"]
+    assert tuple(con.execute("SELECT started_at, model FROM sessions WHERE session_key = 'codex:child-1'").fetchone()) == (None, None)
     con.close()
 
 

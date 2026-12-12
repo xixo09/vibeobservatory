@@ -284,11 +284,23 @@ def _len(v) -> int:
     return len(v) if isinstance(v, str) else len(json.dumps(v, ensure_ascii=False))
 
 
+def _history_start(path: str, tid: str) -> int | None:
+    """Ordinal where a subagent's own lines begin, from its session_meta (the file's first line)."""
+    try:
+        with open(long_path(path), "rb") as fh:
+            d = json_object(fh.readline())
+    except OSError:
+        return None
+    p = _obj(d.get("payload")) if d and d.get("type") == "session_meta" else {}
+    start = p.get("subagent_history_start_ordinal") if p.get("id") == tid else None
+    return start if isinstance(start, int) and not isinstance(start, bool) and start > 0 else None
+
+
 def ingest_file(store: Store, path: str) -> int:
     con = store.con
     tid = _thread_id(path)
     key = f"codex:{tid}"
-    row = con.execute("SELECT cwd, scope, model FROM sessions WHERE session_key = ?", (key,)).fetchone()
+    row = con.execute("SELECT cwd, scope, model, agent_kind FROM sessions WHERE session_key = ?", (key,)).fetchone()
     cwd = row["cwd"] if row else None
     scope = row["scope"] if row else None
     model = row["model"] if row else None
@@ -296,9 +308,13 @@ def ingest_file(store: Store, path: str) -> int:
     count = 0
     first = row is None
     # A spawned subagent's rollout starts with a copy of its parent's history (multi-agent v2, `fork_turns`),
-    # parent's session_meta included. Those lines belong to the parent and are skipped here.
+    # parent's session_meta included. Those lines belong to the parent and are skipped here. A read that
+    # resumes mid-file has not seen the session_meta again, so the start comes from the file's first line.
     history_start = None
+    recover = bool(row) and row["agent_kind"] == "subagent" and not path.endswith(".zst")
     for line_no, raw in lines:
+        if recover:  # only once there is something new to read
+            history_start, recover = _history_start(path, tid), False
         if first:
             store.upsert_session(key, provider="codex", profile="codex", native_id=tid, source_file=path)
             first = False
