@@ -46,14 +46,19 @@ def ago(seconds: float) -> str:
     return iso(NOW - timedelta(seconds=seconds))
 
 
+def demo_home(profile: dict) -> str:
+    return f"{HOME}/.{profile['id'].removeprefix('demo-')}"
+
+
 def setup(root: Path) -> tuple[Path, Path]:
     data, t3 = root / "data", root / "t3"
-    for d in (data, t3, *(root / "homes" / p["id"] for p in PROFILES)):
+    for d in (data, t3):
         d.mkdir(parents=True, exist_ok=True)
     config = {
         "schema_version": 1,
-        "discovery": {"t3": False, "standalone": False, "env": False},
-        "profiles": [{**p, "home": str(root / "homes" / p["id"])} for p in PROFILES],
+        "discovery": {"t3": True, "standalone": False, "env": False, "detected": False},
+        # Invented homes that do not exist: screens show them, so they must not reveal the machine's real paths.
+        "profiles": [{**p, "home": demo_home(p)} for p in PROFILES],
         "vault_roots": [f"{HOME}/notes"],
         "project_roots": [f"{HOME}/projects"],
         "state_files": ["STATE.md"],
@@ -79,6 +84,11 @@ def write_quota(root: Path, t3: Path) -> None:
 
     caches = root / "caches"
     caches.mkdir(exist_ok=True)
+    # Quota is read only for real T3 provider instances: one per profile, on the profile's own home.
+    drivers = {"claude": "claudeAgent", "codex": "codex", "gemini": "antigravity"}
+    instances = {p["id"]: {"driver": drivers[p["driver"]], "displayName": p["label"], "accentColor": p["color"],
+                           "config": {"homePath": demo_home(p)}} for p in PROFILES}
+    (t3 / "settings.json").write_text(json.dumps({"providerInstances": instances}, indent=2), encoding="utf-8")
     quota = {
         "demo-claude": {"checkedAt": ago(90), "windows": [
             window("session", 300, 31, 2.6 * 3600, "Session"), window("weekly", 10080, 46, 3.2 * 86400, "Weekly"),
