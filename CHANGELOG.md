@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0]
+
 ### Added
 
 - Six complete colour palettes with fixed accents: Dark and Light first, then four more from dark to light. On the first visit Dark or Light follows the system appearance. Saved per browser and selectable from the top bar or Settings; previous theme preferences migrate automatically.
@@ -22,6 +24,7 @@
 - Profile ids are kept per home in `profile_ids.json`, so installing or removing T3 Code no longer splits a profile's history.
 - Detected Claude homes that are copies of another home are skipped and listed in Settings.
 - Accepting or declining consumption queries in Settings is saved at once; other unsaved changes stay pending.
+- README and documentation describe use without T3 Code, the Orca and Herdr readers, archive detection and the new stored fields.
 
 ### Fixed
 

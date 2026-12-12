@@ -1,8 +1,8 @@
 <h1 align="center"><img src="https://raw.githubusercontent.com/xixo09/vibeobservatory/main/docs/assets/banner.svg" alt="vibeObservatory: see what your coding agents are doing" width="100%"></h1>
 
-Local-first, read-only observability for T3 Code and the AI coding agents it drives: Claude Code, Codex and Gemini / Antigravity. It shows what every agent is doing right now, which files, tools, MCP servers and web sources it touched, how subagents fan out, and how much context and tokens each thread uses.
+Local-first, read-only observability for AI coding agents: Claude Code, Codex and Gemini / Antigravity, whether you run them on their own, from their desktop apps or through T3 Code, Orca or Herdr. It shows what every agent is doing right now, which files, tools, MCP servers and web sources it touched, how subagents fan out, and how much context and tokens each thread uses.
 
-> **Unofficial project.** vibeObservatory is not affiliated with, endorsed by or maintained by T3 Tools, Inc., Anthropic, OpenAI or Google. T3 Code and the other product names belong to their owners and are used only to say what it works with. It reads local histories and can optionally run official usage commands after consent.
+> **Unofficial project.** vibeObservatory is not affiliated with, endorsed by or maintained by T3 Tools, Inc., Anthropic, OpenAI, Google or the makers of Orca and Herdr. T3 Code and the other product names belong to their owners and are used only to say what it works with. It reads local histories and can optionally run official usage commands after consent.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/xixo09/vibeobservatory/main/docs/assets/screenshot-fleet.png" alt="Fleet page: working-now KPIs, a 'Quota left' card with one bar for the 5-hour window and one for the week shared by every account, a 'Need attention' bar and the open threads grouped by project, outlined in red when they need you and in green while they work; the header 'Live' button sums up the current work" width="100%">
@@ -17,7 +17,7 @@ Local-first, read-only observability for T3 Code and the AI coding agents it dri
 ## Privacy and safety
 
 - **Read-only monitoring.** The collector reads existing transcripts and SQLite databases, using read-only connections or local snapshots. Encrypted T3 files are outside the collector's inputs.
-- **Quota and cost estimates.** Quota uses T3 provider caches first, then Codex logs or optional zero-token CLI usage commands. Cost estimates use pricing already cached by T3.
+- **Quota and cost estimates.** Quota uses T3 provider caches while fresh, Codex logs, and optional zero-token CLI usage commands after consent. Cost estimates use pricing already cached by T3 (without T3, no cost estimate).
 - **Zero token overhead.** The app makes no model calls and adds no hooks or MCP server. It makes no outbound internet requests by default. After consent, official usage commands contact their providers; Settings can also enable a daily public exchange-rate download from the European Central Bank.
 - **Private local data.** The audit stores metadata such as paths, tool names, commands, URLs, search queries, thread titles, timings and token counts. Pattern-based redaction covers recognized secrets. Treat the entire data directory, including SQLite snapshots and logs, as private.
 - **Local by default.** The server binds to `127.0.0.1`, checks the `Host` header (DNS-rebinding protection) and the `Origin` of WebSockets and write requests. Set an access token for remote use.
@@ -48,9 +48,13 @@ vibeobservatory serve
 
 Each [release](https://github.com/xixo09/vibeobservatory/releases) also attaches the same wheel, which installs the same way from its file path. On Windows, follow [Windows setup](#windows-setup). To run from source, see [Development](#development).
 
-Open <http://127.0.0.1:8765>. On first start, setup lists discovered agent homes and lets you configure vault folders and the visibility of the password-manager audit. You can change these options later under **Settings**, along with the interface language (English or Spanish). Folder scopes (for example, opaque labels for client names) are set only in `config.json`; see [configuration](docs/configuration.md).
+Open <http://127.0.0.1:8765>. On first start, setup lists discovered agent homes, lets you configure vault folders and the visibility of the password-manager audit, and asks whether to allow [quota queries](#quota-queries). You can change these options later under **Settings**, along with the interface language (English or Spanish) and the colour palette (also in the top bar). Folder scopes (for example, opaque labels for client names) are set only in `config.json`; see [configuration](docs/configuration.md).
 
 **Alerts**, in the header, tells you when an agent finishes, fails or waits for you, with a system notification, a sound of your choice or both. It works while the page is open and is set per browser.
+
+**Pages.** **Fleet** shows the open threads and sessions grouped by project and what each one is doing; **Map** shows the files, commands, MCP servers, web sources and subagents behind them (pick a thread or session in its selector to focus it); **History** and **Metrics** cover past sessions, tokens and quota; **Settings** holds agent homes, harnesses and quota consent. Sessions archived in their own app leave Fleet and stay in History.
+
+**Installing with a coding agent.** If an agent installs it for you, ask it to finish by starting `vibeobservatory serve`, opening the URL and walking you through setup and the pages above.
 
 Other commands:
 
@@ -76,6 +80,22 @@ Deployment options come from environment variables, including an optional `.env`
 | `OBSERVATORY_ACCESS_TOKEN` | Access token for remote use (see below). |
 | `OBSERVATORY_LOG_LEVEL`, `OBSERVATORY_LOG_FILE` | Log level; `OBSERVATORY_LOG_FILE=0` disables the rotating `server.log`. |
 | `OBSERVATORY_FRONTEND_DIR` | Serve a custom web UI build. |
+
+## T3 Code, Orca and Herdr
+
+None of them is required: without a harness, sessions are grouped by project. **Settings › Orchestrators (harnesses)** offers automatic detection or a manual selection of T3 Code, Orca and Herdr. Automatic mode checks whether their data folders exist. Manual mode reads only the selected harnesses; saved attribution history is retained. The agent switches separately control transcript reading, including standalone CLIs. Existing `discovery.t3` preferences still limit discovery of agent homes from T3.
+
+```json
+{
+  "orchestrators": { "mode": "manual", "enabled": ["orca", "herdr"] }
+}
+```
+
+Orca defaults to `%APPDATA%\orca` on Windows, `~/Library/Application Support/orca` on macOS, and `${XDG_CONFIG_HOME:-~/.config}/orca` on Linux. `ORCA_USER_DATA_PATH` overrides its default. Herdr defaults to `%APPDATA%\herdr` on Windows and `${XDG_CONFIG_HOME:-~/.config}/herdr` elsewhere. Optional `orca_dir` and `herdr_dir` keys in `config.json` override these paths; `t3_dir` keeps its existing meaning. Detection covers the current OS; point these keys at mounted folders to read another installation.
+
+Attribution uses provider + native session id from Orca's metadata databases or Herdr v3 `session.json`. Explicit Orca account homes are also discovered. Each session exposes an `orchestrators` list in the API, with context, source, relation and `observed`/`inferred` evidence. Fleet groups each session under its worktree or workspace, and the history and session detail show harness badges; an Orca chat without a title of its own shows Orca's. Folder and time matching is used only within 120 seconds and with a unique session and pane candidate; it never proves local execution. Orca transcript entrypoints also establish observed attribution without an installed Orca, but only local disk metadata proves execution on this machine for Claude.
+
+The readers never contact the harness servers, install hooks or launch agents. Orca databases are read through temporary SQLite snapshots in Observatory's own data directory; the copies are removed after the metadata query. Only selected metadata (ids, worktree or pane, state and chat title) is cached. `orca-runtime.json`, Orca's secret stores, environment values, terminal text and prompts are not read by these integrations. Herdr socket polling and Windows named pipes are not implemented. Orca automations and bots are not identified as such yet: their runs appear as ordinary Orca sessions.
 
 ## Remote access
 
@@ -151,20 +171,6 @@ Homes configured as provider instances in T3 Code are discovered automatically. 
 
 Keep each `id` unchanged once history has been imported; it is stored with every session. The first `serve` (or `vibeobservatory import`) reads the whole existing history, which can take a few minutes with large histories.
 
-**Choose orchestrators in Settings.** The **Orchestrators (harnesses)** section offers automatic detection or a manual selection of T3 Code, Orca and Herdr. Automatic mode checks whether their data folders exist. Manual mode reads only the selected harnesses; saved attribution history is retained. The agent switches separately control transcript reading, including standalone CLIs. Existing `discovery.t3` preferences still limit discovery of agent homes from T3.
-
-```json
-{
-  "orchestrators": { "mode": "manual", "enabled": ["orca", "herdr"] }
-}
-```
-
-Orca defaults to `%APPDATA%\orca` on Windows, `~/Library/Application Support/orca` on macOS, and `${XDG_CONFIG_HOME:-~/.config}/orca` on Linux. `ORCA_USER_DATA_PATH` overrides its default. Herdr defaults to `%APPDATA%\herdr` on Windows and `${XDG_CONFIG_HOME:-~/.config}/herdr` elsewhere. Optional `orca_dir` and `herdr_dir` keys in `config.json` override these paths; `t3_dir` keeps its existing meaning. Detection covers the current OS; point these keys at mounted folders to read another installation.
-
-Attribution uses provider + native session id from Orca's metadata databases or Herdr v3 `session.json`. Explicit Orca account homes are also discovered. Each session exposes an `orchestrators` list in the API, with context, source, relation and `observed`/`inferred` evidence. The history and session detail show harness badges. Folder and time matching is used only within 120 seconds and with a unique session and pane candidate; it never proves local execution. Orca transcript entrypoints also establish observed attribution without an installed Orca, but only local disk metadata proves execution on this machine for Claude.
-
-The readers never contact the harness servers, install hooks or launch agents. Orca databases are read through temporary SQLite snapshots in Observatory's own data directory; the copies are removed after the metadata query. Only selected metadata is cached. `orca-runtime.json`, environment values, terminal text and prompts are not read by these integrations. Herdr socket polling and Windows named pipes are not implemented.
-
 **Run it in the background.** `pythonw.exe` from the tool's environment runs the server without any window. Warnings and errors still go to `server.log`:
 
 ```powershell
@@ -205,7 +211,7 @@ SQLite sources on read-only or cross-OS mounts are read through validated snapsh
 
 ## Status
 
-`0.1.x` is the first public release series. The database schema, `config.json` format and API may change before `1.0`. Used daily on Windows 11 and checked on Ubuntu under WSL 2; macOS has not been tested yet. Action coverage varies with the transcript format; older Codex sessions may show token counts with few recorded actions.
+The database schema, `config.json` format and API may change before `1.0`. Used daily on Windows 11 and checked on Ubuntu under WSL 2, including Orca, Herdr and T3 Code running there; macOS and native Orca and Herdr on Windows have not been tested yet. Action coverage varies with the transcript format; older Codex sessions may show token counts with few recorded actions.
 
 ## Documentation
 

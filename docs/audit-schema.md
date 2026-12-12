@@ -1,18 +1,18 @@
 # vibeobservatory · Database and API reference
 
-Database and API reference for `0.1.x`. See [Architecture](architecture.md) for collection and [Privacy and security](privacy-and-security.md) for data handling.
+Database and API reference for `0.2.x`. See [Architecture](architecture.md) for collection and [Privacy and security](privacy-and-security.md) for data handling.
 
 - **Database:** `<data dir>/observatory.sqlite`, in WAL mode. Open it read-only when auditing: `file:...?mode=ro`.
 - **Writer:** only the collector (`vibeobservatory serve` or `vibeobservatory import`).
-- **Sources**, all read-only: Claude Code JSONL transcripts (including subagents), Codex rollouts (including archived `.zst`), Antigravity / Gemini transcripts, and T3's SQLite database for threads, projects and delegations.
+- **Sources**, all read-only: Claude Code JSONL transcripts (including subagents), Codex rollouts (including archived `.zst`), Antigravity / Gemini transcripts, T3's SQLite database for threads, projects and delegations (optional), Orca and Herdr metadata (optional), and each app's own archive metadata.
 - **Cost:** no hooks, OpenTelemetry or MCP tools. Monitoring uses no tokens.
 
 ## Tables
 
 | Table | One row per | Key columns |
 |---|---|---|
-| `sessions` | Conversation or subagent | `session_key` (`claude:<sessionId>`, `claude:<sessionId>/<agentId>`, `codex:<threadId>`, `gemini:<conversationId>`), `provider`, `profile` (stable id), `agent_kind` (`main` / `subagent`), `parent_session_key`, `parent_tool_use_id`, `agent_type`, `cwd`, `project_label`, `scope`, `client_label`, `account_label` (opaque hash), `model`, `title`, `entrypoint`, `started_at`, `last_at` |
-| `events` | Agent action | `ts`, `kind`, `category`, `tool`, `target` (path, URL, query or command, with secrets redacted), `evidence` (`observed` / `inferred`), `source`, `tool_use_id`, `result_at`, `result_chars` (output size), `is_error`, `est_tokens` (estimate: characters / 4), `detail` (JSON; `detail.also` holds cross-cutting tags such as `secrets`) |
+| `sessions` | Conversation or subagent | `session_key` (`claude:<sessionId>`, `claude:<sessionId>/<agentId>`, `codex:<threadId>`, `gemini:<conversationId>`), `provider`, `profile` (stable id), `agent_kind` (`main` / `subagent`), `parent_session_key`, `parent_tool_use_id`, `agent_type`, `cwd`, `project_label`, `scope`, `client_label`, `account_label` (opaque hash), `model`, `title`, `entrypoint`, `started_at`, `last_at`, `archived`, `archived_at`, `archived_evidence` (where the app recorded it) |
+| `events` | Agent action | `ts`, `kind`, `category`, `tool`, `target` (path, URL, query or command, with secrets redacted), `evidence` (`observed` / `inferred`), `source`, `tool_use_id`, `result_at`, `result_chars` (output size), `is_error`, `est_tokens` (estimate: characters / 4), `detail` (JSON; `detail.also` holds cross-cutting tags such as `secrets`; `detail.sources` the domains a web search returned) |
 | `usage` | Model response | `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `reasoning_tokens`, `context_tokens` (prompt size of that request) |
 | `session_stats` | Session | Materialized totals: responses, initial / current / peak context, output, input, compactions, events |
 | `ingest_state` | Source transcript file | File path, offset, size, modification time and line number |
@@ -143,7 +143,7 @@ SELECT kind, parent_thread, child_thread FROM t3_links;
 | Endpoint | Returns |
 |---|---|
 | `GET /api/agents` | Threads with status, `children[]` and audit flags (polled by the UI) |
-| `GET /api/map?minutes=&since=&until=&thread=` | Topology with the resources each agent touched |
+| `GET /api/map?minutes=&since=&until=&thread=` | Topology with the resources each agent touched; `thread` focuses a T3 thread id or a session (`s:<session_key>`) |
 | `GET /api/activity?minutes=&k=&buckets=` | Bucketed activity of the given sessions |
 | `GET /api/live?minutes=` | Recently active sessions with their last actions |
 | `GET /api/sessions?q=&provider=&scope=&kind=&day=&origin=&limit=&offset=` | Session history |
