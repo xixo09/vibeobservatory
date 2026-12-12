@@ -13,7 +13,8 @@ RECORDS_SQL = """SELECT session_id,
     json_extract(h.value,'$.handle.threadId') AS codex_id,
     COALESCE(json_extract(h.value,'$.kind'),json_extract(h.value,'$.relation'),json_extract(h.value,'$.reason')) AS relation,
     json_extract(record_json,'$.createdAt') AS created_at,
-    json_extract(record_json,'$.updatedAt') AS updated_at
+    json_extract(record_json,'$.updatedAt') AS updated_at,
+    json_extract(record_json,'$.conversationName') AS name
     FROM agent_session_records LEFT JOIN json_each(
         CASE WHEN json_valid(record_json) AND json_type(record_json,'$.providerHandleChain')='array'
              THEN json_extract(record_json,'$.providerHandleChain') ELSE '[]' END) h
@@ -59,6 +60,9 @@ def read(cfg) -> tuple[list[dict], list[dict], list[str]]:
                                       state_at=H.timestamp(r["updated_at"] or r["created_at"])))
         sid = r["claude_id"] if r["provider"] == "claude" else r["codex_id"]
         if entry := H.link(r["provider"], sid, cid, "agent_session_records", r["relation"]):
+            # Orca's chat title, used only for sessions that have none of their own.
+            if isinstance(r["name"], str) and (name := (H.text(r["name"].strip()) or "")[:200]):
+                entry["title"] = name
             links.append(entry)
     identities = {r["orca_session_id"]: r for r in rows(root / "agent-hooks" / "agent-identities.db", IDENTITIES_SQL)}
     known = {c["context_id"] for c in contexts}
@@ -111,6 +115,11 @@ def refresh(con: sqlite3.Connection) -> dict:
         return {"status": "disabled"}
     contexts, links, degraded = read(CONFIG)
     result = H.persist(con, "orca", contexts, links)
+    titled = [(x["title"], x["provider"], x["native_id"]) for x in links if x.get("title")]
+    if titled:
+        con.executemany("UPDATE sessions SET title=? WHERE provider=? AND native_id=? AND agent_kind='main'"
+                        " AND COALESCE(title,'')=''", titled)
+        con.commit()
     return {**result, "degraded": degraded}
 
 
