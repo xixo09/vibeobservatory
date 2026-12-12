@@ -30,6 +30,8 @@
 - Quota commands find Claude Code's native `claude.exe` in `~/.local/bin` when its installer did not add it to `PATH`.
 - On Windows, quota commands also look in the `PATH` stored in the registry, so a CLI installed after the server started (such as `agy`) is found without a restart.
 - Switching off an agent in Settings no longer affects another agent with the same id, such as a T3 Codex instance and the standalone `~/.codex`. Each saved agent now follows its home folder.
+- Orca chats show Orca's chat title when the session has no title of its own, instead of the agent name.
+- A Herdr workspace named like its folder is no longer repeated in the group name («demo · Herdr», not «demo · Herdr · demo»).
 
 ### Removed
 

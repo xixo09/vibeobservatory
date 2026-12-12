@@ -425,6 +425,33 @@ def test_herdr_new_native_session_does_not_replace_old_context(setup):
     assert h.session_links(con, "claude", "native-new")[0]["active"] == 1
 
 
+def test_orca_title_only_fills_sessions_without_one(setup):
+    cfg, con = setup
+    rows = []
+    for provider, sid in (("codex", "native-b"), ("claude", "native-a")):
+        rows.append((f"orca-{provider}", json.dumps({"provider": provider, "conversationName": f"Chat {provider}",
+            "location": {"workspaceId": "repo-a::/demo/tree"}, "createdAt": EPOCH * 1000,
+            "providerHandleChain": [{"kind": "created", "handle": {"sessionId" if provider == "claude" else "threadId": sid}}]})))
+    db(cfg.orca_dir / "agent-session-domain.db", "CREATE TABLE agent_session_records(session_id TEXT,record_json TEXT)",
+       "INSERT INTO agent_session_records VALUES (?,?)", rows)
+    session(con, "native-b", "codex")
+    session(con)
+    con.execute("UPDATE sessions SET title='Own title' WHERE provider='claude'")
+    ingest_orca.refresh(con)
+    titles = dict(con.execute("SELECT provider,title FROM sessions"))
+    assert titles == {"codex": "Chat codex", "claude": "Own title"}
+
+
+@pytest.mark.parametrize("label,expected", [("demo", "demo · Herdr"), ("Demo", "demo · Herdr"),
+                                            ("other", "demo · Herdr · other")])
+def test_local_project_does_not_repeat_a_workspace_named_like_its_folder(label, expected):
+    s = {"project_label": "demo", "cwd": "/work/demo",
+         "orchestrators": [{"orchestrator": "herdr", "context_id": "c1", "label": label,
+                            "workspace": None, "worktree": None, "evidence": "observed"}]}
+    server._local_project(s)
+    assert s["project"] == expected
+
+
 def test_context_respects_client_labels_and_excluded_paths(setup, monkeypatch):
     cfg, con = setup
     monkeypatch.setattr(CONFIG, "scopes", [Scope(root="/clients", kind="client", label_mode="label")])
