@@ -333,6 +333,15 @@ def init_db(path: Path) -> sqlite3.Connection:
         "SELECT session_key, cwd FROM sessions WHERE project_label <> '—'"
         " AND (cwd LIKE '%Codex%' OR cwd LIKE '%scratch-workspaces%')") if paths.is_app_scratch(r[1])]
     con.executemany("UPDATE sessions SET project_label = '—' WHERE session_key = ?", scratch)
+    # Codex subagents read before the parent's copied history was skipped: marked 'main' and holding the
+    # parent's events and usage. Clear them and their read position so they are imported again.
+    stale = con.execute("SELECT session_key, source_file FROM sessions WHERE provider = 'codex'"
+                        " AND agent_kind = 'main' AND parent_session_key IS NOT NULL").fetchall()
+    keys = [(r[0],) for r in stale]
+    for sql in ("DELETE FROM events WHERE session_key = ?", "DELETE FROM usage WHERE session_key = ?",
+                "UPDATE sessions SET agent_kind = 'subagent' WHERE session_key = ?"):
+        con.executemany(sql, keys)
+    con.executemany("DELETE FROM ingest_state WHERE file_path = ?", [(r[1],) for r in stale if r[1]])
     # Full rebuild on startup guarantees zero drift after crashes or backfill commands.
     backfill_session_stats(con, full=True)
     con.commit()
